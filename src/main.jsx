@@ -126,8 +126,13 @@ function App(){
     if(!driverSession||view!=="admin")return;
     let alive=true;
     const load=async()=>{try{const data=await deliveryApi({action:"driver-orders"});if(alive)setDriverOrders(data.orders||[]);}catch(e){if(alive)setNotice(e.message);}};
-    load();const timer=setInterval(load,8000);
-    return()=>{alive=false;clearInterval(timer);};
+    load();
+    const channel=supabase.channel("vip-driver-orders")
+      .on("postgres_changes",{event:"*",schema:"public",table:"orders"},load)
+      .on("postgres_changes",{event:"*",schema:"public",table:"driver_locations"},load)
+      .subscribe();
+    const timer=setInterval(load,15000);
+    return()=>{alive=false;clearInterval(timer);supabase.removeChannel(channel);};
   },[driverSession,view]);
   useEffect(()=>()=>{if(watchId.current!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId.current);},[]);
   useEffect(()=>{
@@ -147,8 +152,8 @@ function App(){
   const refreshDriverOrders=async()=>{const data=await deliveryApi({action:"driver-orders"});setDriverOrders(data.orders||[]);};
   const driverAction=async(orderId,operation,extra={})=>{
     setDriverBusy(true);setNotice("");
-    try{await deliveryApi({action:"driver-action",orderId,operation,...extra});await refreshDriverOrders();}
-    catch(e){setNotice(e.message);}
+    try{await deliveryApi({action:"driver-action",orderId,operation,...extra});await refreshDriverOrders();return true;}
+    catch(e){setNotice(e.message);return false;}
     finally{setDriverBusy(false);}
   };
   const startGps=orderId=>{
@@ -230,7 +235,7 @@ function App(){
         {order.status==="payment_received"&&<button className="approve-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"status",{status:"order_confirmed"})}>Confirm order</button>}
         {order.status==="order_confirmed"&&<button className="approve-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"status",{status:"shopping_in_progress"})}>Start shopping</button>}
         {order.status==="shopping_in_progress"&&<button className="approve-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"status",{status:"shopping_completed"})}>Shopping completed</button>}
-        {order.status==="shopping_completed"&&<button className="approve-btn" disabled={driverBusy} onClick={async()=>{await driverAction(order.id,"status",{status:"on_the_way_to_customer"});startGps(order.id);}}>Start delivery & GPS</button>}
+        {order.status==="shopping_completed"&&<button className="approve-btn" disabled={driverBusy} onClick={async()=>{if(await driverAction(order.id,"status",{status:"on_the_way_to_customer"}))startGps(order.id);}}>Start delivery & GPS</button>}
         {order.status==="on_the_way_to_customer"&&<><span className="gps-live">GPS: {gpsState}</span><button className="approve-btn" onClick={()=>startGps(order.id)}>Resume phone GPS</button><button className="decline-btn" disabled={driverBusy} onClick={async()=>{stopGps();await driverAction(order.id,"status",{status:"delivered"});}}>Mark delivered</button></>}
       </div></article>)}</div><div className="admin-warning">Payment must be checked manually before you confirm it here. GPS sharing works while this dashboard is open and your phone allows location access. It stops when delivery is marked delivered.</div></>}
     </main>}
