@@ -56,13 +56,19 @@ function PinMap({ value, onChange, label, readonly=false, extraPoint=null }) {
 }
 
 function LiveMap({ order, driverLocation }) {
-  const el=useRef(null), map=useRef(null), driver=useRef(null), destination=useRef(null);
+  const el=useRef(null), map=useRef(null), driver=useRef(null), destination=useRef(null), shopMarkers=useRef([]);
   useEffect(()=>{
     if(!el.current||map.current)return;
     const m=L.map(el.current,{scrollWheelZoom:false}).setView([order.delivery_latitude,order.delivery_longitude],14);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(m);
-    destination.current=L.marker([order.delivery_latitude,order.delivery_longitude]).addTo(m).bindPopup("Delivery destination");
-    if(driverLocation)driver.current=L.circleMarker([driverLocation.latitude,driverLocation.longitude],{radius:10,color:"#fff",weight:3,fillColor:"#c9253b",fillOpacity:1}).addTo(m).bindPopup("Driver");
+    const bounds=[[order.delivery_latitude,order.delivery_longitude]];
+    destination.current=L.marker([order.delivery_latitude,order.delivery_longitude]).addTo(m).bindPopup("Customer delivery destination");
+    (order.order_shops||[]).forEach(shop=>{
+      const marker=L.circleMarker([shop.latitude,shop.longitude],{radius:8,color:"#fff",weight:2,fillColor:"#c9253b",fillOpacity:1}).addTo(m).bindPopup(`Shop ${shop.shop_number}: ${String(shop.shop_name).replace(/[&<>"]/g,"")}`);
+      shopMarkers.current.push(marker);bounds.push([shop.latitude,shop.longitude]);
+    });
+    if(driverLocation){driver.current=L.circleMarker([driverLocation.latitude,driverLocation.longitude],{radius:10,color:"#fff",weight:3,fillColor:"#18345b",fillOpacity:1}).addTo(m).bindPopup("Driver live location");bounds.push([driverLocation.latitude,driverLocation.longitude]);}
+    m.fitBounds(bounds,{padding:[28,28],maxZoom:15});
     map.current=m;
     setTimeout(()=>m.invalidateSize(),100);
     return()=>{m.remove();map.current=null;};
