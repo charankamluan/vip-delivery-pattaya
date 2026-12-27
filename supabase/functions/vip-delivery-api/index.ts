@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
         await admin.from("orders").delete().eq("id", order.id);
         throw itemError;
       }
-      return json({ order, trackingUrl: `${req.headers.get("origin") || ""}/?track=${token}` });
+      return json({ order, trackingToken: token });
     }
 
     if (action === "track") {
