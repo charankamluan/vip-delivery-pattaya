@@ -1,80 +1,45 @@
-# VIP Delivery Pattaya — prototype v0.1
+# VIP Pattaya Delivery
 
-A responsive React + Vite prototype for a one-driver private shopping and delivery service in Pattaya.
+Private personal shopping and delivery service for Pattaya, Thailand.
 
-## Run locally
+## Development branch
 
-1. Install Node.js (LTS) if it is not installed.
-2. Open a terminal in this folder.
-3. Run:
+Work in progress lives on `supabase-integration`. The `main` branch is kept unchanged until the user approves release.
 
-```bash
-npm install
-npm run dev
-```
+## Supabase setup
 
-4. Open the local URL printed by Vite (normally http://localhost:5173).
+The browser app uses only the public project URL and publishable key:
 
-To create a production build:
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-```bash
-npm run build
-```
+Copy `.env.example` to `.env` for local development. The `.env` file contains public project values only. Never put a Supabase secret/service-role key in a Vite variable or browser bundle.
 
-## Included in this prototype
+## Backend function
 
-- Customer order form; guest checkout (no customer account)
-- Multiple shops and product types
-- Shopping fee calculation:
-  - First shop: ฿100
-  - Each additional shop: ฿70
-  - First 10 different product types included
-  - Each additional block of up to 5 product types: ฿30
-- Delivery fee preview by selected road-distance band:
-  - 0–3 km ฿60; 3–5 km ฿80; 5–8 km ฿100; 8–12 km ฿130; 12–15 km ฿160
-  - East Pattaya selected coverage: +฿30
-- Estimated product cost and estimated total
-- Interactive shop and customer delivery map pins using Leaflet + OpenStreetMap
-- Search for a shop/address, click the map or drag pins; coordinates are included in the local order record
-- Parcel size selection and driver approval flag
-- Basic driver dashboard with editable order statuses
-- Responsive Thai-inspired emerald, ivory and gold visual design
+The customer order API and private tracking endpoint are implemented in:
 
-## Important: prototype limitations
+`supabase/functions/vip-delivery-api/index.ts`
 
-This is a front-end prototype only. It does not collect real payments, persist orders between sessions, calculate real road distances, enforce geographic polygons, or transmit live GPS. Map pins are interactive in this prototype, but order storage is local to the browser session. The order form still uses a demo distance selector and broad area selector. Do not publish it as a live ordering/payment service yet.
+Before public use, deploy this function to the linked Supabase project with JWT verification disabled at the gateway because guest customers must be able to submit orders and use tracking links. The function itself verifies the driver's bearer token and checks the trusted `app_metadata.role=driver` claim for all driver-only actions.
 
-## Next implementation stage
+The deployed function uses Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY` environment secret. It must never be copied into this repository or the browser app.
 
-1. Supabase project: database, secure admin authentication, order persistence and real-time order updates.
-2. Exact Pattaya coverage polygons and Google Maps route-distance calculation.
-3. Thai payment provider / PromptPay dynamic QR with server-side payment verification. Never treat an uploaded slip as verified payment.
-4. Driver GPS sharing and customer tracking link, with location shared only during active deliveries. Background tracking reliability on mobile browsers must be tested; a dedicated driver app may be needed for dependable background location.
-5. Notifications, refunds and production security review.
+## Customer workflow
 
-## Configuration still needed
+1. Customer submits a guest order.
+2. Server calculates the shopping fee (first shop ฿100, each extra shop ฿70) and delivery fee (standard zones ฿100, East Pattaya ฿150).
+3. Server creates an unguessable private tracking token and stores only its SHA-256 hash.
+4. Driver reviews and accepts or declines.
+5. Driver manually verifies payment before marking it received.
+6. Driver completes shopping and starts delivery.
+7. Driver phone shares GPS while the dashboard is open. Customer tracking page refreshes status and position.
+8. When GPS is within 1 km of the destination, the server records the arrival alert timestamp once. The customer tracking page shows an alert.
 
-- Driver's actual starting location (used for route pricing)
-- Exact service boundary, especially the excluded outer East Pattaya edge
-- PromptPay / payment provider merchant setup
-- Google Maps API key and billing setup
-- Supabase project credentials
-- Confirmed Honda Click 125 and cargo/rack safe carrying limits
+## Important operational notes
 
-## Map notes
-
-The prototype uses Leaflet with OpenStreetMap map tiles and the public Nominatim search endpoint. These public services are subject to their usage policies and fair-use limits; they are suitable for development and light testing, not guaranteed commercial production capacity. Before launch, choose a tile/geocoding provider whose terms and capacity fit expected traffic. Map pins do not yet calculate driving routes or automatically validate the service boundary.
-
-
-## Current business rules (prototype)
-- Customers may submit requests at any time (24/7); driver approval is manual.
-- Only one accepted/in-progress delivery may be active at once.
-- Fixed delivery fee: ฿100 in North, Central, South Pattaya, Naklua, Pratumnak and Jomtien; ฿150 in East Pattaya.
-- Additional shop charges are handled separately from the delivery fee.
-- The current order and dashboard data is still local demo state; production shared storage, authentication, notifications and payment verification must be connected before launch.
-
-## Driver dashboard order maps
-
-The driver dashboard now renders an OpenStreetMap preview for each order that contains saved shop and delivery coordinates. Red markers identify shop locations; the blue marker identifies the customer's delivery location. Select a marker to see its label and coordinates. Orders created before map pins were added (or demo orders without coordinates) show a notice instead.
-
-This is an order-location map, not live driver GPS tracking. Live driver location sharing still requires browser/device geolocation plus a shared backend and customer-facing tracking updates.
+- No payment gateway or PromptPay verification is connected. The driver must verify payment manually.
+- Browser GPS requires HTTPS and permission. Mobile browsers may suspend location updates when the tab is backgrounded or the phone is locked.
+- The customer tracking page must remain open to display the 1 km alert; push/SMS/WhatsApp notifications are not connected.
+- OpenStreetMap tiles are used for map display. Respect the tile service's usage policy.
+- Test the complete workflow on a staging URL before deploying to the live domain.
