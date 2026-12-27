@@ -142,7 +142,7 @@ function App(){
   },[driverSession,view]);
   useEffect(()=>()=>{if(watchId.current!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId.current);},[]);
   useEffect(()=>{
-    if(token) arrivalAlertShown.current=localStorage.getItem(`vip-arrival-alert-${token}")==="shown";
+    if(token) arrivalAlertShown.current=localStorage.getItem(`vip-arrival-alert-${token}`)==="shown";
   },[token]);
   useEffect(()=>{
     if(tracking?.order?.arrival_alert_sent_at&&!arrivalAlertShown.current){
