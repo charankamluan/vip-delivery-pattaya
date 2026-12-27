@@ -136,11 +136,15 @@ function App(){
   },[driverSession,view]);
   useEffect(()=>()=>{if(watchId.current!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId.current);},[]);
   useEffect(()=>{
+    if(token) arrivalAlertShown.current=localStorage.getItem(`vip-arrival-alert-${token}")==="shown";
+  },[token]);
+  useEffect(()=>{
     if(tracking?.order?.arrival_alert_sent_at&&!arrivalAlertShown.current){
       arrivalAlertShown.current=true;
+      localStorage.setItem(`vip-arrival-alert-${token}`,"shown");
       window.alert("Your VIP delivery is close! The driver is within 1 km of your delivery location.");
     }
-  },[tracking?.order?.arrival_alert_sent_at]);
+  },[tracking?.order?.arrival_alert_sent_at,token]);
 
   const setCustomerField=(key,value)=>setCustomer(p=>({...p,[key]:value}));
   const updateShop=(i,patch)=>setShops(p=>p.map((s,n)=>n===i?{...s,...patch}:s));
@@ -152,7 +156,7 @@ function App(){
   const refreshDriverOrders=async()=>{const data=await deliveryApi({action:"driver-orders"});setDriverOrders(data.orders||[]);};
   const driverAction=async(orderId,operation,extra={})=>{
     setDriverBusy(true);setNotice("");
-    try{await deliveryApi({action:"driver-action",orderId,operation,...extra});await refreshDriverOrders();return true;}
+    try{await deliveryApi({action:"driver-action",orderId,operation,...extra});try{await refreshDriverOrders();}catch(refreshError){setNotice(refreshError.message);}return true;}
     catch(e){setNotice(e.message);return false;}
     finally{setDriverBusy(false);}
   };
