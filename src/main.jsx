@@ -1,248 +1,257 @@
-import React, { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { createRoot } from 'react-dom/client';
-import './style.css';
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import "./style.css";
+import { deliveryApi, supabase, supabaseConfigured } from "./lib/supabase";
 
-
-const PATTAYA_CENTER = [12.9236, 100.8825];
-
-function OrderLocationMap({ order }) {
-  const mapElement = useRef(null);
-  const mapRef = useRef(null);
-  const locations = [
-    ...(order.shops || []).filter(shop => shop.location).map((shop, index) => ({
-      point: shop.location,
-      label: `Shop ${index + 1}: ${shop.name || 'Shop'}`,
-      color: '#c9253b'
-    })),
-    ...(order.deliveryLocation ? [{ point: order.deliveryLocation, label: 'Customer delivery address', color: '#18345b' }] : [])
-  ];
-
-  useEffect(() => {
-    if (!mapElement.current || mapRef.current || locations.length === 0) return;
-    const map = L.map(mapElement.current, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(map);
-    const bounds = [];
-    locations.forEach(location => {
-      const point = [location.point.lat, location.point.lng];
-      bounds.push(point);
-      const marker = L.circleMarker(point, {
-        radius: 9, color: '#ffffff', weight: 2, fillColor: location.color, fillOpacity: 1
-      }).addTo(map);
-      marker.bindPopup(`<strong>${location.label.replace(/[&<>"']/g, '')}</strong><br>${location.point.lat.toFixed(5)}, ${location.point.lng.toFixed(5)}`);
-    });
-    if (bounds.length === 1) map.setView(bounds[0], 16);
-    else map.fitBounds(bounds, { padding: [28, 28], maxZoom: 16 });
-    mapRef.current = map;
-    setTimeout(() => map.invalidateSize(), 100);
-    return () => { map.remove(); mapRef.current = null; };
-  }, []);
-
-  if (!locations.length) return <div className="order-map-empty">No shop or delivery map pins were saved for this order.</div>;
-  return <div className="order-location-wrap">
-    <div className="order-map-legend"><span><i className="shop-pin"/> Shop location(s)</span><span><i className="home-pin"/> Customer delivery</span></div>
-    <div ref={mapElement} className="order-location-map" />
-  </div>;
-}
-
-function MapPicker({ label, value, onChange }) {
-  const mapElement = useRef(null);
-  const mapRef = useRef(null);
-  const markerRef = useRef(null);
-  const [search, setSearch] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!mapElement.current || mapRef.current) return;
-    const initial = value ? [value.lat, value.lng] : PATTAYA_CENTER;
-    const map = L.map(mapElement.current, { scrollWheelZoom: false }).setView(initial, value ? 16 : 12);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-    }).addTo(map);
-    const marker = L.marker(initial, { draggable: true }).addTo(map);
-    marker.on('dragend', () => {
-      const p = marker.getLatLng();
-      onChange({ lat: Number(p.lat.toFixed(6)), lng: Number(p.lng.toFixed(6)) });
-    });
-    map.on('click', event => {
-      marker.setLatLng(event.latlng);
-      onChange({ lat: Number(event.latlng.lat.toFixed(6)), lng: Number(event.latlng.lng.toFixed(6)) });
-    });
-    mapRef.current = map;
-    markerRef.current = marker;
-    setTimeout(() => map.invalidateSize(), 100);
-    return () => { map.remove(); mapRef.current = null; markerRef.current = null; };
-  }, []);
-
-  useEffect(() => {
-    if (value && mapRef.current && markerRef.current) {
-      const point = [value.lat, value.lng];
-      markerRef.current.setLatLng(point);
-      mapRef.current.setView(point, Math.max(mapRef.current.getZoom(), 15));
-    }
-  }, [value?.lat, value?.lng]);
-
-  async function findPlace(event) {
-    event.preventDefault();
-    if (!search.trim()) return;
-    setSearching(true); setError('');
-    try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(search + ', Pattaya, Thailand')}`;
-      const response = await fetch(url, { headers: { Accept: 'application/json' } });
-      if (!response.ok) throw new Error('Search is temporarily unavailable.');
-      const results = await response.json();
-      if (!results.length) throw new Error('No match found. Try a nearby landmark or move the pin manually.');
-      const point = { lat: Number(results[0].lat), lng: Number(results[0].lon) };
-      onChange(point);
-      mapRef.current?.setView([point.lat, point.lng], 17);
-      markerRef.current?.setLatLng([point.lat, point.lng]);
-    } catch (e) { setError(e.message || 'Could not search this location.'); }
-    finally { setSearching(false); }
-  }
-
-  return <div className="map-picker">
-    <div className="map-picker-heading"><b>{label}</b><span>{value ? `${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}` : 'Choose a pin'}</span></div>
-    <form className="map-search" onSubmit={findPlace}>
-      <input className="text-input" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search shop, condo, street or landmark"/>
-      <button className="secondary-btn" type="submit" disabled={searching}>{searching ? 'Searching…' : 'Find'}</button>
-    </form>
-    <div ref={mapElement} className="location-map" />
-    <p className="map-help">Tap the map or drag the pin to the exact location. Search uses OpenStreetMap.</p>
-    {error && <p className="map-error">{error}</p>}
-  </div>;
-}
-
+const CENTER = [12.9236, 100.8825];
 const ZONES = [
-  { id: 'central', name: 'Central Pattaya', extra: 0, note: 'Central and beach-side areas' },
-  { id: 'north', name: 'North Pattaya', extra: 0, note: 'North Pattaya and Wongamat' },
-  { id: 'naklua', name: 'Naklua', extra: 0, note: 'Naklua and nearby Wongamat' },
-  { id: 'south', name: 'South Pattaya', extra: 0, note: 'South Pattaya' },
-  { id: 'pratumnak', name: 'Pratumnak', extra: 0, note: 'Pratumnak Hill' },
-  { id: 'jomtien', name: 'Jomtien', extra: 0, note: 'Jomtien and nearby areas' },
-  { id: 'east', name: 'East Pattaya', extra: 50, note: 'Higher fixed delivery fee; outer areas subject to driver approval' },
+  ["central","Central Pattaya"],["north","North Pattaya"],["naklua","Naklua"],
+  ["south","South Pattaya"],["pratumnak","Pratumnak"],["jomtien","Jomtien"],["east","East Pattaya"]
 ];
-const money = n => `฿${Number(n || 0).toLocaleString('en-US')}`;
-const newId = () => `VIP-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+const STATUSES = {
+  awaiting_driver_approval:"Awaiting driver approval", awaiting_payment:"Awaiting payment",
+  payment_received:"Payment received", order_confirmed:"Order confirmed",
+  shopping_in_progress:"Shopping in progress", shopping_completed:"Shopping completed",
+  on_the_way_to_customer:"On the way to customer", delivered:"Delivered",
+  declined:"Declined", cancelled:"Cancelled"
+};
+const money = n => "฿" + Number(n || 0).toLocaleString("en-US");
+const prettyDate = v => v ? new Date(v).toLocaleString() : "—";
 
-function App() {
-  const [view, setView] = useState('order');
-  const [customer, setCustomer] = useState({ name: '', phone: '', address: '', zone: 'central', location: null });
-  const [budget, setBudget] = useState('500');
-  const [shops, setShops] = useState([{ name: 'Shop 1', items: [''], location: null }]);
-  const [parcel, setParcel] = useState('shopping');
-  const [photoName, setPhotoName] = useState('');
-  const [instructions, setInstructions] = useState('');
-  const [oversize, setOversize] = useState(false);
-  const [orders, setOrders] = useState([
-    { id: 'VIP-82K4P', name: 'Demo customer', phone: '08X XXX XXXX', address: 'Central Pattaya (demo)', total: 680, status: 'Delivered', paid: 'Demo only', created: 'Today, 10:24', items: 4, zone: 'Central Pattaya' },
-  ]);
-  const [activeOrder, setActiveOrder] = useState(null);
-  const [notice, setNotice] = useState('');
+function PinMap({ value, onChange, label, readonly=false, extraPoint=null }) {
+  const el = useRef(null), map = useRef(null), marker = useRef(null), other = useRef(null);
+  useEffect(() => {
+    if (!el.current || map.current) return;
+    const initial = value ? [value.lat,value.lng] : CENTER;
+    const m = L.map(el.current,{scrollWheelZoom:false}).setView(initial,value ? 16 : 12);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(m);
+    if (value) marker.current = L.marker(initial,{draggable:!readonly}).addTo(m);
+    else if (!readonly) marker.current = L.marker(initial,{draggable:true}).addTo(m);
+    if (marker.current && !readonly) {
+      marker.current.on("dragend",()=>{const p=marker.current.getLatLng();onChange({lat:p.lat,lng:p.lng});});
+      m.on("click",e=>{marker.current.setLatLng(e.latlng);onChange({lat:e.latlng.lat,lng:e.latlng.lng});});
+    }
+    if (extraPoint) other.current=L.circleMarker([extraPoint.lat,extraPoint.lng],{radius:9,color:"#fff",weight:2,fillColor:"#c9253b",fillOpacity:1}).addTo(m);
+    map.current=m;
+    setTimeout(()=>m.invalidateSize(),120);
+    return ()=>{m.remove();map.current=null;marker.current=null;other.current=null;};
+  },[]);
+  useEffect(()=>{
+    if (!map.current) return;
+    if (value) {
+      if (!marker.current) marker.current=L.marker([value.lat,value.lng],{draggable:!readonly}).addTo(map.current);
+      marker.current.setLatLng([value.lat,value.lng]);
+      if (!readonly) map.current.setView([value.lat,value.lng],Math.max(15,map.current.getZoom()));
+    }
+    if (extraPoint) {
+      if (!other.current) other.current=L.circleMarker([extraPoint.lat,extraPoint.lng],{radius:9,color:"#fff",weight:2,fillColor:"#c9253b",fillOpacity:1}).addTo(map.current);
+      other.current.setLatLng([extraPoint.lat,extraPoint.lng]);
+      const points=[...(value?[[value.lat,value.lng]]:[]),[extraPoint.lat,extraPoint.lng]];
+      map.current.fitBounds(points,{padding:[30,30],maxZoom:16});
+    }
+  },[value?.lat,value?.lng,extraPoint?.lat,extraPoint?.lng]);
+  return <div className="map-picker"><b>{label}</b><div ref={el} className="location-map"/>{!readonly&&<small className="helper">Tap the map or drag the pin to the exact location.</small>}</div>;
+}
 
-  const productCount = shops.reduce((sum, shop) => sum + shop.items.filter(x => x.trim()).length, 0);
-  const shopCount = shops.filter(s => s.items.some(x => x.trim())).length;
-  const extraProductBlocks = Math.ceil(Math.max(0, productCount - 10) / 5);
-  const shoppingFee = shopCount ? 100 + Math.max(0, shopCount - 1) * 70 + extraProductBlocks * 30 : 100;
-  const zone = ZONES.find(z => z.id === customer.zone);
-  // Fixed delivery fees: all standard Pattaya zones ฿100; East Pattaya ฿150.
-  const deliveryFee = customer.zone === 'east' ? 150 : 100;
-  const shoppingBudget = Math.max(0, Number(budget) || 0);
-  const total = shoppingBudget + shoppingFee + deliveryFee;
-  const ACTIVE_STATUSES = ['Awaiting payment', 'Payment received', 'Order confirmed', 'Shopping in progress', 'Shopping completed', 'On the way to customer'];
-  const activeDelivery = orders.find(o => ACTIVE_STATUSES.includes(o.status));
+function LiveMap({ order, driverLocation }) {
+  const el=useRef(null), map=useRef(null), driver=useRef(null), destination=useRef(null), shopMarkers=useRef([]);
+  useEffect(()=>{
+    if(!el.current||map.current)return;
+    const m=L.map(el.current,{scrollWheelZoom:false}).setView([order.delivery_latitude,order.delivery_longitude],14);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(m);
+    const bounds=[[order.delivery_latitude,order.delivery_longitude]];
+    destination.current=L.marker([order.delivery_latitude,order.delivery_longitude]).addTo(m).bindPopup("Customer delivery destination");
+    (order.order_shops||[]).forEach(shop=>{
+      const marker=L.circleMarker([shop.latitude,shop.longitude],{radius:8,color:"#fff",weight:2,fillColor:"#c9253b",fillOpacity:1}).addTo(m).bindPopup(`Shop ${shop.shop_number}: ${String(shop.shop_name).replace(/[&<>"]/g,"")}`);
+      shopMarkers.current.push(marker);bounds.push([shop.latitude,shop.longitude]);
+    });
+    if(driverLocation){driver.current=L.circleMarker([driverLocation.latitude,driverLocation.longitude],{radius:10,color:"#fff",weight:3,fillColor:"#18345b",fillOpacity:1}).addTo(m).bindPopup("Driver live location");bounds.push([driverLocation.latitude,driverLocation.longitude]);}
+    m.fitBounds(bounds,{padding:[28,28],maxZoom:15});
+    map.current=m;
+    setTimeout(()=>m.invalidateSize(),100);
+    return()=>{m.remove();map.current=null;};
+  },[]);
+  useEffect(()=>{
+    if(!map.current||!driverLocation)return;
+    const p=[driverLocation.latitude,driverLocation.longitude];
+    if(!driver.current)driver.current=L.circleMarker(p,{radius:10,color:"#fff",weight:3,fillColor:"#c9253b",fillOpacity:1}).addTo(map.current).bindPopup("Driver");
+    driver.current.setLatLng(p);
+  },[driverLocation?.latitude,driverLocation?.longitude]);
+  return <div ref={el} className="order-location-map live-map"/>;
+}
 
-  const updateCustomer = (key, value) => setCustomer(prev => ({ ...prev, [key]: value }));
-  const updateItem = (shopIndex, itemIndex, value) => setShops(prev => prev.map((s, i) => i === shopIndex ? { ...s, items: s.items.map((v, j) => j === itemIndex ? value : v) } : s));
-  const addItem = shopIndex => setShops(prev => prev.map((s, i) => i === shopIndex ? { ...s, items: [...s.items, ''] } : s));
-  const addShop = () => setShops(prev => [...prev, { name: `Shop ${prev.length + 1}`, items: [''], location: null }]);
-  const updateShopLocation = (shopIndex, location) => setShops(prev => prev.map((s, i) => i === shopIndex ? { ...s, location } : s));
-  const removeShop = index => setShops(prev => prev.length === 1 ? prev : prev.filter((_, i) => i !== index));
+function App(){
+  const [view,setView]=useState("order");
+  const [customer,setCustomer]=useState({name:"",phone:"",address:"",zone:"central",location:null});
+  const [budget,setBudget]=useState("500");
+  const [shops,setShops]=useState([{name:"Shop 1",items:[""],location:null}]);
+  const [parcel,setParcel]=useState("shopping");
+  const [oversized,setOversized]=useState(false);
+  const [instructions,setInstructions]=useState("");
+  const [notice,setNotice]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [submitted,setSubmitted]=useState(null);
+  const [tracking,setTracking]=useState(null);
+  const [trackingError,setTrackingError]=useState("");
+  const [driverSession,setDriverSession]=useState(null);
+  const [email,setEmail]=useState("charankamluan@gmail.com");
+  const [password,setPassword]=useState("");
+  const [driverOrders,setDriverOrders]=useState([]);
+  const [driverBusy,setDriverBusy]=useState(false);
+  const [gpsState,setGpsState]=useState("Stopped");
+  const watchId=useRef(null), lastGpsAt=useRef(0), arrivalAlertShown=useRef(false);
+  const token=new URLSearchParams(window.location.search).get("track");
+  const productCount=shops.reduce((n,s)=>n+s.items.filter(x=>x.trim()).length,0);
+  const shopCount=shops.filter(s=>s.items.some(x=>x.trim())).length;
+  const shoppingFee=shopCount ? 100 + Math.max(0,shopCount-1)*70 : 100;
+  const deliveryFee=customer.zone==="east"?150:100;
+  const estimatedTotal=Math.max(0,Number(budget)||0)+shoppingFee+deliveryFee;
+  const zoneName=ZONES.find(z=>z[0]===customer.zone)?.[1]||"Central Pattaya";
+  const activeOrder=driverOrders.find(o=>["awaiting_payment","payment_received","order_confirmed","shopping_in_progress","shopping_completed","on_the_way_to_customer"].includes(o.status));
 
-  function submitOrder(e) {
-    e.preventDefault();
-    if (!customer.name.trim() || !customer.phone.trim() || !customer.address.trim()) return setNotice('Please complete your name, phone number and delivery address.');
-    if (productCount === 0) return setNotice('Please add at least one product.');
-    if (!customer.location) return setNotice('Please pin your delivery location on the map.');
-    if (shops.some(s => !s.location)) return setNotice('Please pin the location of every shop on the map.');
-    const id = newId();
-    const order = { id, name: customer.name, phone: customer.phone, address: customer.address, deliveryLocation: customer.location, shops: shops.map(s => ({ name: s.name, items: s.items.filter(x => x.trim()), location: s.location })), itemList: shops.flatMap(s => s.items.filter(x => x.trim())), total, status: 'Awaiting driver approval', paid: 'Not paid', created: new Date().toLocaleString(), items: productCount, zone: zone.name, budget: shoppingBudget, shoppingFee, deliveryFee, notes: instructions };
-    setOrders(prev => [order, ...prev]);
-    setActiveOrder(order);
-    setNotice('');
-    setView('confirmation');
-  }
+  useEffect(()=>{
+    if(!supabase)return;
+    supabase.auth.getSession().then(({data})=>setDriverSession(data.session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setDriverSession(session));
+    return()=>subscription.unsubscribe();
+  },[]);
+  useEffect(()=>{
+    if(!token)return;
+    setView("tracking");
+    let alive=true;
+    const load=async()=>{
+      try{const data=await deliveryApi({action:"track",token});if(alive){setTracking(data);setTrackingError("");}}
+      catch(e){if(alive)setTrackingError(e.message);}
+    };
+    load();const timer=setInterval(load,5000);
+    return()=>{alive=false;clearInterval(timer);};
+  },[token]);
+  useEffect(()=>{
+    if(!driverSession||view!=="admin")return;
+    let alive=true;
+    const load=async()=>{try{const data=await deliveryApi({action:"driver-orders"});if(alive)setDriverOrders(data.orders||[]);}catch(e){if(alive)setNotice(e.message);}};
+    load();
+    const channel=supabase.channel("vip-driver-orders")
+      .on("postgres_changes",{event:"*",schema:"public",table:"orders"},load)
+      .on("postgres_changes",{event:"*",schema:"public",table:"driver_locations"},load)
+      .subscribe();
+    const timer=setInterval(load,15000);
+    return()=>{alive=false;clearInterval(timer);supabase.removeChannel(channel);};
+  },[driverSession,view]);
+  useEffect(()=>()=>{if(watchId.current!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId.current);},[]);
+  useEffect(()=>{
+    if(token) arrivalAlertShown.current=localStorage.getItem(`vip-arrival-alert-${token}`)==="shown";
+  },[token]);
+  useEffect(()=>{
+    if(tracking?.order?.arrival_alert_sent_at&&!arrivalAlertShown.current){
+      arrivalAlertShown.current=true;
+      localStorage.setItem(`vip-arrival-alert-${token}`,"shown");
+      window.alert("Your VIP delivery is close! The driver is within 1 km of your delivery location.");
+    }
+  },[tracking?.order?.arrival_alert_sent_at,token]);
 
-  function updateStatus(id, status) { setOrders(prev => prev.map(o => o.id === id ? { ...o, status, updated: new Date().toLocaleString() } : o)); }
-  function acceptOrder(id) {
-    const alreadyActive = orders.some(o => o.id !== id && ACTIVE_STATUSES.includes(o.status));
-    if (alreadyActive) { setNotice('You already have an active delivery. Complete or cancel it before accepting another order.'); return; }
-    updateStatus(id, 'Awaiting payment');
-  }
-  function declineOrder(id) { updateStatus(id, 'Declined'); }
+  const setCustomerField=(key,value)=>setCustomer(p=>({...p,[key]:value}));
+  const updateShop=(i,patch)=>setShops(p=>p.map((s,n)=>n===i?{...s,...patch}:s));
+  const updateItem=(si,ii,value)=>setShops(p=>p.map((s,i)=>i===si?{...s,items:s.items.map((v,j)=>j===ii?value:v)}:s));
+  const addShop=()=>setShops(p=>[...p,{name:`Shop ${p.length+1}`,items:[""],location:null}]);
+  const addItem=i=>updateShop(i,{items:[...shops[i].items,""]});
+  const removeItem=(si,ii)=>updateShop(si,{items:shops[si].items.filter((_,j)=>j!==ii)});
+  const stopGps=()=>{if(watchId.current!==null&&navigator.geolocation){navigator.geolocation.clearWatch(watchId.current);watchId.current=null;}setGpsState("Stopped");};
+  const refreshDriverOrders=async()=>{const data=await deliveryApi({action:"driver-orders"});setDriverOrders(data.orders||[]);};
+  const driverAction=async(orderId,operation,extra={})=>{
+    setDriverBusy(true);setNotice("");
+    try{await deliveryApi({action:"driver-action",orderId,operation,...extra});try{await refreshDriverOrders();}catch(refreshError){setNotice(refreshError.message);}return true;}
+    catch(e){setNotice(e.message);return false;}
+    finally{setDriverBusy(false);}
+  };
+  const startGps=orderId=>{
+    if(!navigator.geolocation){setNotice("This browser does not support GPS.");return;}
+    if(!window.isSecureContext){setNotice("GPS requires HTTPS. Open the website using its secure https:// address.");return;}
+    stopGps();setGpsState("Waiting for GPS permission…");
+    watchId.current=navigator.geolocation.watchPosition(async position=>{
+      setGpsState("Live");
+      const now=Date.now();if(now-lastGpsAt.current<7000)return;lastGpsAt.current=now;
+      try{
+        await deliveryApi({action:"driver-location",orderId,latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy,heading:position.coords.heading,speed:position.coords.speed});
+      }catch(e){setGpsState("GPS update error");setNotice(e.message);}
+    },err=>{setGpsState("GPS error");setNotice(err.message||"Could not read phone GPS.");stopGps();},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+  };
+  const login=async e=>{
+    e.preventDefault();setNotice("");setDriverBusy(true);
+    try{const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;setDriverSession(data.session);setPassword("");setView("admin");}
+    catch(err){setNotice(err.message);}
+    finally{setDriverBusy(false);}
+  };
+  const submitOrder=async e=>{
+    e.preventDefault();setNotice("");
+    if(!customer.name.trim()||!customer.phone.trim()||!customer.address.trim())return setNotice("Please complete your name, phone number and delivery address.");
+    if(!productCount)return setNotice("Please add at least one product.");
+    if(!customer.location)return setNotice("Please pin your delivery location.");
+    if(shops.some(s=>!s.location||!s.items.some(x=>x.trim())||!s.name.trim()))return setNotice("Every shop needs a name, map pin and at least one product.");
+    setBusy(true);
+    try{
+      const result=await deliveryApi({action:"create-order",customer,deliveryZone:customer.zone,deliveryLatitude:customer.location.lat,deliveryLongitude:customer.location.lng,estimatedProductCost:Number(budget),shops:shops.filter(s=>s.items.some(x=>x.trim())).map(s=>({name:s.name,latitude:s.location.lat,longitude:s.location.lng,items:s.items.filter(x=>x.trim())})),parcelType:parcel,oversized,instructions});
+      const url=new URL(`/?track=${result.trackingToken}`,window.location.origin).toString();
+      setSubmitted({...result,trackingUrl:url});setView("confirmation");
+    }catch(err){setNotice(err.message);}
+    finally{setBusy(false);}
+  };
+
+  if(view==="tracking")return <div className="app-shell"><header className="topbar"><div className="brand"><span className="brand-mark">V</span><span><b>VIP DELIVERY</b><small>PATTAYA · THAILAND</small></span></div><span className="availability"><i/> Private tracking</span></header><main className="confirmation-page"><div className="tracking-card">
+    {trackingError?<><h1>Tracking unavailable</h1><p>{trackingError}</p></>:!tracking?<><h1>Loading your delivery…</h1><p>Connecting to the driver's live location.</p></>:<><div className="eyebrow">PRIVATE DELIVERY TRACKING</div><h1>{tracking.order.order_ref}</h1><div className="track-status">{STATUSES[tracking.order.status]||tracking.order.status}</div><p>Destination: {tracking.order.delivery_address}</p><LiveMap order={tracking.order} driverLocation={tracking.driverLocation}/><div className="summary-line"><span>Driver location</span><b>{tracking.driverLocation?"Live GPS received":"Waiting for driver to start GPS"}</b></div><div className="summary-line"><span>Last update</span><b>{prettyDate(tracking.driverLocation?.recorded_at)}</b></div>{tracking.order.arrival_alert_sent_at&&<div className="notice success">The driver is within 1 km of your delivery location. Please get ready to receive your order.</div>}{tracking.order.status==="delivered"&&<div className="notice success">Your order has been delivered. Thank you for using VIP Pattaya Delivery!</div>}<small className="helper">This private link only shows the delivery status and driver location. Keep it to yourself.</small></>}</div></main></div>;
 
   return <div className="app-shell">
-    <header className="topbar">
-      <button className="brand" onClick={() => setView('order')} aria-label="VIP Delivery home"><span className="brand-mark">V</span><span><b>VIP DELIVERY</b><small>PATTAYA · THAILAND</small></span></button>
-      <nav><button className={view === 'order' ? 'nav-active' : ''} onClick={() => setView('order')}>Order delivery</button><button className={view === 'admin' ? 'nav-active' : ''} onClick={() => setView('admin')}>Driver dashboard</button></nav>
-      <span className="availability"><i/> Private service</span>
-    </header>
+    <header className="topbar"><button className="brand" onClick={()=>setView("order")}><span className="brand-mark">V</span><span><b>VIP DELIVERY</b><small>PATTAYA · THAILAND</small></span></button><nav><button className={view==="order"?"nav-active":""} onClick={()=>setView("order")}>Order delivery</button><button className={view==="admin"?"nav-active":""} onClick={()=>setView("admin")}>Driver dashboard</button></nav><span className="availability"><i/> Private service</span></header>
 
-    {view === 'order' && <main>
-      <section className="hero">
-        <div className="hero-copy"><div className="eyebrow">YOUR PERSONAL SHOPPING & DELIVERY SERVICE</div><h1>Anything you need.<br/><em>Delivered privately.</em></h1><p>Tell us what you need, choose where it goes, and let us handle the shopping and delivery across Pattaya.</p><div className="hero-actions"><a href="#order-form" className="primary-btn">Order now <span>↗</span></a><span className="hero-note">One driver · Personal service · Upfront pricing</span></div></div>
-        <div className="hero-art"><div className="sun-disc"/><div className="route-line"/><div className="delivery-card"><div className="mini-icon">✦</div><div><b>Personal delivery</b><small>Made simple in Pattaya</small></div><span className="live-dot"/></div><div className="hero-stamp">P<br/><small>TH</small></div><div className="hero-caption">LOCAL KNOWLEDGE. PERSONAL SERVICE.</div></div>
-      </section>
-      <section className="trust-strip"><div><b>01</b><span>Tell us what you need</span></div><div><b>02</b><span>Pay upfront</span></div><div><b>03</b><span>Track your delivery</span></div></section>
-
-      <section className="order-layout" id="order-form">
-        <div className="form-column">
-          <div className="section-heading"><div><div className="eyebrow">START YOUR ORDER</div><h2>What can we get for you?</h2></div><span className="step-pill">ORDER FORM <b>01 / 03</b></span></div>
-          <form onSubmit={submitOrder}>
-            <div className="form-card"><div className="card-heading"><span className="number">01</span><div><h3>Your shopping list</h3><p>Add products and the shop where you want us to buy them.</p></div></div>
-              {shops.map((shop, si) => <div className="shop-block" key={si}><div className="shop-title"><label>SHOP {si + 1}</label>{shops.length > 1 && <button type="button" className="text-button danger" onClick={() => removeShop(si)}>Remove shop</button>}</div><input className="text-input shop-input" placeholder="Shop name or type (e.g. 7-Eleven, supermarket, pharmacy)" value={shop.name} onChange={e => setShops(prev => prev.map((s, i) => i === si ? {...s, name: e.target.value} : s))}/>
-                {shop.items.map((item, ii) => <div className="item-row" key={ii}><span className="item-bullet">{ii + 1}</span><input className="text-input" placeholder="Product name, size / brand / details" value={item} onChange={e => updateItem(si, ii, e.target.value)}/><button type="button" className="remove-item" aria-label="Remove product" onClick={() => setShops(prev => prev.map((s, i) => i === si ? {...s, items: s.items.filter((_, j) => j !== ii)} : s))}>×</button></div>)}
-                <button type="button" className="add-link" onClick={() => addItem(si)}>＋ Add another product</button><MapPicker label={`Pin location for shop ${si + 1}`} value={shop.location} onChange={location => updateShopLocation(si, location)}/>
-              </div>)}
-              <button type="button" className="secondary-btn add-shop" onClick={addShop}>＋ Add another shop <small>+฿70 shopping fee</small></button>
-              <div className="field-label spaced">Estimated product cost (THB)<span>Estimated money needed to buy the requested items</span></div><div className="budget-wrap"><span>฿</span><input type="number" min="1" className="budget-input" value={budget} onChange={e => setBudget(e.target.value)} placeholder="500"/></div><p className="helper">Enter your estimate for the products. We confirm the actual cost after shopping; any difference must be settled before delivery.</p>
-              <div className="field-label spaced">Anything else we should know? <span>Optional</span></div><textarea className="text-input textarea" placeholder="Preferred brands, sizes, colours or shopping instructions..." value={instructions} onChange={e => setInstructions(e.target.value)}/>
-              <div className="fee-note"><span>Shopping fee estimate</span><b>{money(shoppingFee)}</b><small>First shop ฿100 · each extra shop ฿70 · first 10 product types included, then ฿30 per additional 5.</small></div>
-            </div>
-            <div className="form-card"><div className="card-heading"><span className="number">02</span><div><h3>Where should we deliver?</h3><p>Enter your address and select the nearest area.</p></div></div>
-              <div className="field-label">Your name</div><input required className="text-input full" value={customer.name} onChange={e => updateCustomer('name', e.target.value)} placeholder="Name for the delivery"/>
-              <div className="two-fields"><div><div className="field-label">Phone / WhatsApp</div><input required className="text-input full" value={customer.phone} onChange={e => updateCustomer('phone', e.target.value)} placeholder="Your phone number"/></div><div><div className="field-label">Delivery area</div><select className="text-input full" value={customer.zone} onChange={e => updateCustomer('zone', e.target.value)}>{ZONES.map(z => <option value={z.id} key={z.id}>{z.name}{z.id === 'east' ? ' (฿150 delivery)' : ' (฿100 delivery)'}</option>)}</select></div></div>
-              <div className="field-label">Full delivery address</div><textarea required className="text-input textarea" placeholder="Condo / hotel / house, building, room number, street and useful directions" value={customer.address} onChange={e => updateCustomer('address', e.target.value)}/>
-              <MapPicker label="Pin your home / delivery location" value={customer.location} onChange={location => updateCustomer('location', location)}/>
-              <div className="field-label">Fixed delivery fee</div><div className="calculated-field">{money(deliveryFee)}<small>No distance calculation. Standard Pattaya areas ฿100; East Pattaya ฿150.</small></div>
-              {customer.zone === 'east' && <div className="notice warning">East Pattaya fixed delivery fee: ฿150. Very remote locations may still be declined after review.</div>}
-              <div className="notice info">The app will verify your exact map pin against the service boundary before accepting payment. This prototype uses an area selector.</div>
-            </div>
-            <div className="form-card"><div className="card-heading"><span className="number">03</span><div><h3>What are we carrying?</h3><p>Help us check that the order can travel safely on a motorbike.</p></div></div>
-              <div className="parcel-options">{[['shopping','Shopping bags','🛍'],['small','Small parcel','📦'],['medium','Medium box','🧰'],['large','Large / bulky item','🖥']].map(([v,label,ico]) => <button type="button" key={v} className={`parcel-option ${parcel === v ? 'selected' : ''}`} onClick={() => {setParcel(v); setOversize(v === 'large')}}><span>{ico}</span><b>{label}</b><small>{v === 'large' ? 'Driver approval required' : 'Subject to safe fit'}</small></button>)}</div>
-              <label className="upload-box"><span className="upload-icon">＋</span><span><b>Add a product photo</b><small>{photoName || 'Optional · Helpful for bulky or unusual items'}</small></span><input type="file" accept="image/*" onChange={e => setPhotoName(e.target.files?.[0]?.name || '')}/></label>
-              <label className="check-line"><input type="checkbox" checked={oversize} onChange={e => setOversize(e.target.checked)}/><span>My order includes an oversized or unusual item and needs driver approval.</span></label>
-              <p className="helper">We may decline goods that cannot be carried securely on a Honda Click 125cc. No load may obstruct lights, mirrors, number plate, steering or safe balance.</p>
-            </div>
-            <div className="form-actions"><button type="submit" className="primary-btn wide">Review order & pricing <span>→</span></button><p>Submitting this form does not charge you. Payment integration is not connected in this prototype.</p></div>
-          </form>
+    {view==="order"&&<main>
+      <section className="hero"><div className="hero-copy"><div className="eyebrow">YOUR PERSONAL SHOPPING & DELIVERY SERVICE</div><h1>Anything you need.<br/><em>Delivered privately.</em></h1><p>Tell us what you need, choose where it goes, and let us handle the shopping and delivery across Pattaya.</p><div className="hero-actions"><a href="#order-form" className="primary-btn">Order now ↗</a><span className="hero-note">One driver · Personal service · Upfront pricing</span></div></div><div className="hero-art"><div className="sun-disc"/><div className="route-line"/><div className="delivery-card"><div className="mini-icon">✦</div><div><b>Personal delivery</b><small>Made simple in Pattaya</small></div><span className="live-dot"/></div><div className="hero-stamp">P<br/><small>TH</small></div><div className="hero-caption">LOCAL KNOWLEDGE. PERSONAL SERVICE.</div></div></section>
+      <section className="trust-strip"><div><b>01</b><span>Tell us what you need</span></div><div><b>02</b><span>Driver approves first</span></div><div><b>03</b><span>Follow your delivery</span></div></section>
+      <section className="order-layout" id="order-form"><div className="form-column"><div className="section-heading"><div><div className="eyebrow">START YOUR ORDER</div><h2>What can we get for you?</h2></div><span className="step-pill">GUEST CHECKOUT</span></div>
+      <form onSubmit={submitOrder}>
+        <div className="form-card"><div className="card-heading"><span className="number">01</span><div><h3>Your shopping list</h3><p>Add products and the shop where you want us to buy them.</p></div></div>
+          {shops.map((shop,si)=><div className="shop-block" key={si}><div className="shop-title"><label>SHOP {si+1}</label>{shops.length>1&&<button type="button" className="text-button danger" onClick={()=>setShops(p=>p.filter((_,i)=>i!==si))}>Remove shop</button>}</div><input className="text-input shop-input" placeholder="Shop name (7-Eleven, supermarket, pharmacy…)" value={shop.name} onChange={e=>updateShop(si,{name:e.target.value})}/>{shop.items.map((item,ii)=><div className="item-row" key={ii}><span className="item-bullet">{ii+1}</span><input className="text-input" placeholder="Product name, size, brand or details" value={item} onChange={e=>updateItem(si,ii,e.target.value)}/><button type="button" className="remove-item" onClick={()=>removeItem(si,ii)}>×</button></div>)}<button type="button" className="add-link" onClick={()=>addItem(si)}>＋ Add another product</button><PinMap label={`Pin shop ${si+1} location`} value={shop.location} onChange={v=>updateShop(si,{location:v})}/></div>)}
+          <button type="button" className="secondary-btn add-shop" onClick={addShop}>＋ Add another shop <small>+฿70 shopping fee</small></button>
+          <div className="field-label spaced">Estimated product cost (THB)</div><div className="budget-wrap"><span>฿</span><input type="number" min="1" className="budget-input" value={budget} onChange={e=>setBudget(e.target.value)}/></div><p className="helper">The actual product cost is checked against receipts. Any extra cost needs your approval before purchase.</p>
+          <div className="field-label spaced">Shopping instructions (optional)</div><textarea className="text-input textarea" value={instructions} onChange={e=>setInstructions(e.target.value)} placeholder="Preferred brands, sizes, colours or other instructions…"/>
+          <div className="fee-note"><span>Shopping fee</span><b>{money(shoppingFee)}</b><small>First shop ฿100 · each additional shop +฿70. No product-type surcharge.</small></div>
         </div>
-        <aside className="summary-column"><div className="summary-card"><div className="summary-top"><span>YOUR ESTIMATE</span><span className="secure-mark">✦ PRIVATE SERVICE</span></div><h3>Order summary</h3><div className="summary-line"><span>Estimated product cost</span><b>{money(shoppingBudget)}</b></div><div className="summary-line"><span>Shopping service</span><b>{money(shoppingFee)}</b></div><div className="summary-line"><span>Delivery fee</span><b>{money(deliveryFee)}</b></div><div className="summary-line muted"><span>Area</span><span>{zone?.name || '—'}</span></div><div className="summary-total"><span>Estimated upfront total</span><strong>{money(total)}</strong></div><p className="summary-disclaimer">The delivery fee is fixed by area, not distance. The estimated product cost is reconciled against actual receipts after shopping. Any extra cost requires your approval.</p><div className="included-list"><b>Included in your service</b><span>✓ Personal shopping</span><span>✓ One delivery destination</span><span>✓ Order status updates</span><span>✓ Live tracking when connected</span></div></div><div className="help-card"><span className="help-icon">?</span><div><b>Simple, upfront pricing</b><p>Shopping and delivery are separate fees. You see both before paying.</p></div></div><div className="coverage-card"><div className="eyebrow">SERVICE AREA</div><h3>Pattaya, covered.</h3><p>North, Central, South, Naklua, Pratumnak and Jomtien, plus selected East Pattaya areas.</p><div className="coverage-chips"><span>North</span><span>Central</span><span>South</span><span>Jomtien</span><span>Pratumnak</span><span>East*</span></div><small>*East Pattaya surcharge applies. Outer eastern areas are excluded.</small></div></aside>
-      </section>
+        <div className="form-card"><div className="card-heading"><span className="number">02</span><div><h3>Delivery destination</h3><p>Enter your contact details and pin the exact delivery location.</p></div></div>
+          <div className="field-label">Your name</div><input required className="text-input full" value={customer.name} onChange={e=>setCustomerField("name",e.target.value)} placeholder="Name for the delivery"/>
+          <div className="two-fields"><div><div className="field-label">Phone / WhatsApp</div><input required className="text-input full" value={customer.phone} onChange={e=>setCustomerField("phone",e.target.value)} placeholder="Your phone number"/></div><div><div className="field-label">Delivery area</div><select className="text-input full" value={customer.zone} onChange={e=>setCustomerField("zone",e.target.value)}>{ZONES.map(([id,name])=><option value={id} key={id}>{name} ({id==="east"?"฿150":"฿100"})</option>)}</select></div></div>
+          <div className="field-label">Full delivery address</div><textarea required className="text-input textarea" value={customer.address} onChange={e=>setCustomerField("address",e.target.value)} placeholder="Condo / hotel / house, building, room number and directions"/>
+          <PinMap label="Pin your delivery location" value={customer.location} onChange={v=>setCustomerField("location",v)}/>
+          <div className="calculated-field">{money(deliveryFee)} fixed delivery fee<small>North, Central, South, Naklua, Pratumnak and Jomtien ฿100 · East Pattaya ฿150.</small></div>
+        </div>
+        <div className="form-card"><div className="card-heading"><span className="number">03</span><div><h3>What are we carrying?</h3><p>Help us check that the order can travel safely on a motorbike.</p></div></div>
+          <div className="parcel-options">{[["shopping","Shopping bags","🛍"],["small","Small parcel","📦"],["medium","Medium box","🧰"],["large","Large / bulky","🖥"]].map(([v,label,ico])=><button type="button" key={v} className={`parcel-option ${parcel===v?"selected":""}`} onClick={()=>{setParcel(v);setOversized(v==="large");}}><span>{ico}</span><b>{label}</b><small>{v==="large"?"Driver approval required":"Subject to safe fit"}</small></button>)}</div>
+          <label className="check-line"><input type="checkbox" checked={oversized} onChange={e=>setOversized(e.target.checked)}/><span>My order includes an oversized or unusual item and needs driver approval.</span></label>
+          <p className="helper">We may decline goods that cannot be carried securely on a Honda Click 125cc.</p>
+        </div>
+        <div className="form-actions"><button type="submit" className="primary-btn wide" disabled={busy}>{busy?"Submitting securely…":"Submit order request →"}</button><p>No payment is taken now. The driver must approve your request first.</p></div>
+      </form></div>
+      <aside className="summary-column"><div className="summary-card"><div className="summary-top"><span>YOUR ESTIMATE</span><span className="secure-mark">✦ PRIVATE SERVICE</span></div><h3>Order summary</h3><div className="summary-line"><span>Estimated product cost</span><b>{money(Number(budget)||0)}</b></div><div className="summary-line"><span>Shopping service</span><b>{money(shoppingFee)}</b></div><div className="summary-line"><span>Delivery fee</span><b>{money(deliveryFee)}</b></div><div className="summary-line muted"><span>Area</span><span>{zoneName}</span></div><div className="summary-total"><span>Estimated upfront total</span><strong>{money(estimatedTotal)}</strong></div><p className="summary-disclaimer">You pay only after driver approval. Actual product cost is reconciled after shopping; additional cost requires your approval.</p></div><div className="help-card"><span className="help-icon">?</span><div><b>Simple, upfront pricing</b><p>First shop ฿100, each extra shop ฿70. Delivery is fixed by area.</p></div></div></aside></section>
     </main>}
 
-    {view === 'confirmation' && activeOrder && <main className="confirmation-page"><div className="confirmation-card"><div className="success-icon">✓</div><div className="eyebrow">ORDER SUBMITTED · AWAITING APPROVAL</div><h1>Your request has been sent.</h1><p>Your order is waiting for the driver to review and accept it. You will only be asked to pay after the driver accepts.</p><div className="order-id">ORDER REFERENCE <b>{activeOrder.id}</b></div><div className="summary-line"><span>Estimated product cost + shopping fee</span><b>{money(activeOrder.budget + activeOrder.shoppingFee)}</b></div><div className="summary-line"><span>Delivery fee</span><b>{money(activeOrder.deliveryFee)}</b></div><div className="notice warning">No payment is due yet. The driver must approve your request first. This prototype does not send real notifications or collect payments.</div><button className="primary-btn wide" onClick={() => setView('admin')}>Open driver dashboard →</button><button className="text-button" onClick={() => setView('order')}>Back to home</button></div></main>}
+    {view==="confirmation"&&submitted&&<main className="confirmation-page"><div className="confirmation-card"><div className="success-icon">✓</div><div className="eyebrow">ORDER SUBMITTED · AWAITING DRIVER APPROVAL</div><h1>Your request has been sent.</h1><p>The driver will review your request. Payment is only due after acceptance.</p><div className="order-id">ORDER REFERENCE<b>{submitted.order.order_ref}</b></div><div className="summary-line"><span>Estimated total</span><b>{money(submitted.order.estimated_total)}</b></div><div className="notice info">Save your private tracking link below. You can use it to follow the order and driver when delivery starts.</div><input readOnly className="text-input full" value={submitted.trackingUrl}/><button className="primary-btn wide" onClick={()=>{navigator.clipboard?.writeText(submitted.trackingUrl);setNotice("Tracking link copied.");}}>Copy private tracking link</button><button className="text-button" onClick={()=>{setView("order");setSubmitted(null);}}>Place another request</button></div></main>}
 
-    {view === 'admin' && <main className="admin-page"><div className="admin-heading"><div><div className="eyebrow">PRIVATE DRIVER AREA</div><h1>Driver dashboard</h1><p>Review requests 24/7. Only one accepted delivery can be active at a time.</p>{activeDelivery && <div className="notice warning">You are busy with {activeDelivery.id}. Complete or cancel it before accepting another order.</div>}</div><span className="demo-badge">DEMO DATA</span></div><div className="stats-grid"><div className="stat-card"><span>ORDERS</span><b>{orders.length}</b><small>In this prototype</small></div><div className="stat-card"><span>AWAITING ACTION</span><b>{orders.filter(o => !['Delivered','Cancelled'].includes(o.status)).length}</b><small>Needs attention</small></div><div className="stat-card"><span>GPS STATUS</span><b className="gps-off">Offline</b><small>GPS integration not connected</small></div><div className="stat-card"><span>PAYMENT</span><b className="gps-off">Demo</b><small>No real payments</small></div></div><div className="orders-panel"><div className="panel-heading"><div><h2>Orders</h2><p>New requests need your approval before payment.</p></div><span className="count-pill">{orders.length} total</span></div>{orders.map(order => <div className="order-row" key={order.id}><div className="order-main"><div className="order-id-small">{order.id} <span className={`status status-${order.status.toLowerCase().replaceAll(' ','-')}`}>{order.status}</span></div><h3>{order.name}</h3><p>{order.address}</p>{order.deliveryLocation && <small>Delivery pin: {order.deliveryLocation.lat}, {order.deliveryLocation.lng}<br/></small>}{order.shops?.map((s, i) => <small key={i}>Shop {i + 1}: {s.name} · {s.location ? `${s.location.lat}, ${s.location.lng}` : 'No pin'}<br/></small>)}<small>{order.zone} · {order.items} product types · {order.created}</small><OrderLocationMap order={order}/></div><div className="order-side"><b>{money(order.total)}</b><small>{order.paid}</small>{order.status === 'Awaiting driver approval' ? <div className="approval-actions"><button className="approve-btn" disabled={!!activeDelivery} onClick={() => acceptOrder(order.id)}>{activeDelivery ? 'Busy — finish current delivery' : 'Accept order'}</button><button className="decline-btn" onClick={() => declineOrder(order.id)}>Decline</button></div> : <><select value={order.status} onChange={e => updateStatus(order.id, e.target.value)} className="status-select"><option>Awaiting payment</option><option>Payment received</option><option>Order confirmed</option><option>Shopping in progress</option><option>Shopping completed</option><option>On the way to customer</option><option>Delivered</option><option>Declined</option></select>{order.status === 'Awaiting payment' && <small className="payment-next">Accepted — customer can now be sent payment details.</small>}</>}</div></div>)}</div><div className="admin-warning"><b>Prototype limitation:</b> Orders are stored only in this browser session. Real customer-to-driver notifications, shared order storage and verified PromptPay payments must be connected before public launch. Accepting an order here changes its demo status only.</div></main>}
+    {view==="admin"&&<main className="admin-page"><div className="admin-heading"><div><div className="eyebrow">PRIVATE DRIVER AREA</div><h1>Driver dashboard</h1><p>One driver · One active delivery at a time.</p></div>{driverSession&&<button className="secondary-btn" onClick={async()=>{stopGps();await supabase.auth.signOut();setDriverOrders([]);setDriverSession(null);}}>Sign out</button>}</div>
+      {!supabaseConfigured&&<div className="notice warning">Supabase browser settings are not configured. Add the public project URL and publishable key to the site's .env file.</div>}
+      {!driverSession?<form className="form-card login-card" onSubmit={login}><h2>Driver sign in</h2><p>Use your invited driver account.</p><div className="field-label">Email</div><input className="text-input full" type="email" value={email} onChange={e=>setEmail(e.target.value)} required/><div className="field-label">Password</div><input className="text-input full" type="password" value={password} onChange={e=>setPassword(e.target.value)} required/><button className="primary-btn wide" disabled={driverBusy||!supabaseConfigured}>{driverBusy?"Signing in…":"Sign in"}</button></form>:<><div className="stats-grid"><div className="stat-card"><span>ORDERS</span><b>{driverOrders.length}</b><small>Shared live orders</small></div><div className="stat-card"><span>ACTIVE DELIVERY</span><b>{activeOrder?"1":"0"}</b><small>One at a time</small></div><div className="stat-card"><span>PHONE GPS</span><b className="gps-off">{gpsState}</b><small>Runs while this page stays open</small></div><div className="stat-card"><span>DRIVER ACCOUNT</span><b className="gps-off">Verified</b><small>{driverSession.user.email}</small></div></div><div className="orders-panel"><div className="panel-heading"><div><h2>Customer orders</h2><p>New requests appear automatically.</p></div><button className="secondary-btn" onClick={()=>refreshDriverOrders()}>Refresh</button></div>{driverOrders.length===0&&<p>No customer orders yet.</p>}
+      {driverOrders.map(order=><article className="order-row" key={order.id}><div className="order-main"><div className="order-id-small">{order.order_ref}<span className="status">{STATUSES[order.status]||order.status}</span></div><h3>{order.customer_name}</h3><p>{order.customer_phone} · {order.delivery_address}</p><small>{order.delivery_zone} · {prettyDate(order.created_at)}</small><div className="summary-line"><span>Estimated total</span><b>{money(order.estimated_total)}</b></div>{(order.order_shops||[]).map(s=><div key={s.id} className="shop-block"><b>Shop {s.shop_number}: {s.shop_name}</b><small>{(s.order_items||[]).map(i=>i.item_description).join(", ")}</small><small>Pin: {Number(s.latitude).toFixed(5)}, {Number(s.longitude).toFixed(5)}</small></div>)}<LiveMap order={order} driverLocation={Array.isArray(order.driver_locations)?(order.driver_locations[0]||null):(order.driver_locations||null)}/>{order.tracking_token_hash&&<small>Private tracking link created for customer.</small>}</div><div className="order-side"><b>{money(order.estimated_total)}</b><small>Payment: {order.payment_status}</small>
+        {order.status==="awaiting_driver_approval"?<div className="approval-actions"><button className="approve-btn" disabled={driverBusy||!!activeOrder} onClick={()=>driverAction(order.id,"accept")}>Accept</button><button className="decline-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"decline")}>Decline</button></div>:null}
+        {order.status==="awaiting_payment"&&<button className="approve-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"mark-paid")}>Confirm payment received</button>}
+        {order.status==="payment_received"&&<button className="approve-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"status",{status:"order_confirmed"})}>Confirm order</button>}
+        {order.status==="order_confirmed"&&<button className="approve-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"status",{status:"shopping_in_progress"})}>Start shopping</button>}
+        {order.status==="shopping_in_progress"&&<button className="approve-btn" disabled={driverBusy} onClick={()=>driverAction(order.id,"status",{status:"shopping_completed"})}>Shopping completed</button>}
+        {order.status==="shopping_completed"&&<button className="approve-btn" disabled={driverBusy} onClick={async()=>{if(await driverAction(order.id,"status",{status:"on_the_way_to_customer"}))startGps(order.id);}}>Start delivery & GPS</button>}
+        {order.status==="on_the_way_to_customer"&&<><span className="gps-live">GPS: {gpsState}</span><button className="approve-btn" onClick={()=>startGps(order.id)}>Resume phone GPS</button><button className="decline-btn" disabled={driverBusy} onClick={async()=>{stopGps();await driverAction(order.id,"status",{status:"delivered"});}}>Mark delivered</button></>}
+      </div></article>)}</div><div className="admin-warning">Payment must be checked manually before you confirm it here. GPS sharing works while this dashboard is open and your phone allows location access. It stops when delivery is marked delivered.</div></>}
+    </main>}
 
     <footer><div className="footer-brand"><span className="brand-mark">V</span><b>VIP DELIVERY PATTAYA</b></div><span>Private shopping & delivery · Pattaya, Thailand</span><span>© 2026 VIP Delivery</span></footer>
-    {notice && <div className="toast" role="alert">{notice}<button onClick={() => setNotice('')}>×</button></div>}
+    {notice&&<div className="toast" role="alert">{notice}<button onClick={()=>setNotice("")}>×</button></div>}
   </div>;
 }
-
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById("root")).render(<App/>);

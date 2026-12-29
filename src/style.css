@@ -111,3 +111,131 @@ footer{border-color:#e1e6ee;color:#77869b}
 .order-location-map{height:230px;width:100%;border:1px solid #d8e0eb;border-radius:8px;z-index:1;background:#eef2f6;}
 .order-map-empty{margin-top:10px;padding:10px 12px;background:#f7f9fc;border:1px dashed #cbd5e1;border-radius:7px;color:#7a8798;font-size:10px;}
 @media(max-width:560px){.order-location-map{height:210px}.order-location-wrap{max-width:100%;}}
+
+/* Thai national flag inspired palette: red, white and deep blue */
+:root{
+  --green:#18345b; --green2:#244b79; --gold:#c9253b; --cream:#f4f6fa;
+  --ink:#172b49; --muted:#69788e; --line:#e1e6ee; --white:#fff;
+  color:var(--ink); background:#fff;
+}
+body{background:#f4f6fa;color:var(--ink)}
+.topbar{background:#fff;border-bottom:1px solid #e2e7ef;box-shadow:0 2px 12px #18345b0a;position:sticky}
+.topbar:before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(to bottom,#c9253b 0 20%,#fff 20% 40%,#18345b 40% 60%,#fff 60% 80%,#c9253b 80% 100%)}
+.brand,.footer-brand{color:#18345b}
+.brand-mark{background:#18345b;color:#fff;border-radius:9px}
+.brand small{color:#7c899b}
+.topbar nav button{color:#65748a}
+.topbar nav button.nav-active{background:#eaf0f8;color:#18345b}
+.availability i,.live-dot{background:#c9253b;box-shadow:0 0 0 4px #fbe9ed}
+.hero{background:#18345b;color:#fff}
+.eyebrow{color:#c9253b}
+.hero .eyebrow{color:#ffb9c3}
+.hero h1 em{color:#fff}
+.hero-copy>p,.hero-note{color:#d5dfed}
+.primary-btn{background:#c9253b;color:#fff;box-shadow:0 8px 18px #061a3524}
+.primary-btn:hover{background:#a91d31}
+.sun-disc{background:linear-gradient(140deg,#fff,#dce7f5);box-shadow:0 0 0 22px #ffffff10,0 0 0 48px #ffffff08}
+.route-line{border-color:#f5aab5;border-left-color:transparent;border-bottom-color:transparent}
+.delivery-card{color:#18345b}
+.mini-icon{background:#fbe9ed;color:#c9253b}
+.hero-stamp{border-color:#fff;color:#fff}
+.hero-caption{color:#d5dfed}
+.trust-strip{background:#fff;border-bottom:1px solid #e1e6ee}
+.trust-strip div{color:#53647c}
+.trust-strip b{color:#c9253b}
+.order-layout{color:#172b49}
+.section-heading h2,.summary-card h3,.panel-heading h2{color:#18345b}
+.step-pill,.count-pill{background:#eaf0f8;color:#62748e}
+.step-pill b{color:#18345b}
+.form-card,.summary-card,.orders-panel,.stat-card{background:#fff;border-color:#e1e6ee;box-shadow:0 6px 20px #18345b08}
+.number{background:#eaf0f8;color:#18345b}
+.shop-block{background:#f7f9fc;border-color:#e4e9f1}
+.shop-title label,.field-label{color:#344d70}
+.text-input{border-color:#d8e0eb;color:#1c3557}
+.text-input:focus,.budget-input:focus{border-color:#6686b4;box-shadow:0 0 0 3px #e4edf8}
+.budget-wrap{border-color:#d8e0eb;color:#c9253b}
+.budget-input{color:#18345b}
+.item-bullet{background:#eaf0f8;color:#536987}
+.add-link{color:#c9253b}
+.secondary-btn{border-color:#d5deea;color:#18345b}
+.fee-note{background:#f0f4fa}
+.fee-note b,.calculated-field{color:#18345b}
+.calculated-field{background:#f5f8fc;border-color:#dfe6f0}
+.notice.info{background:#edf3fa;color:#405a7d}
+.notice.warning,.admin-warning{background:#fff0f2;color:#9b2638}
+.parcel-option{border-color:#dce4ef;color:#18345b}
+.parcel-option.selected{border-color:#c9253b;background:#fff5f6;box-shadow:0 0 0 2px #f8dce1}
+.upload-box{border-color:#cbd7e7}
+.upload-icon{background:#eaf0f8;color:#c9253b}
+.check-line input{accent-color:#c9253b}
+.summary-card h3{color:#18345b}
+.secure-mark{color:#c9253b}
+.summary-total strong{color:#c9253b}
+.included-list span:before{color:#c9253b}
+.help-card,.coverage-card{background:#fff;border-color:#e1e6ee}
+.help-icon{background:#fbe9ed;color:#c9253b}
+.coverage-chips span{background:#eaf0f8;color:#29466e}
+.admin-heading h1{color:#18345b}
+.demo-badge{background:#fff0f2;color:#a62237}
+.stat-card b{color:#18345b}
+.stat-card .gps-off{color:#c9253b}
+.status{background:#eaf0f8;color:#29466e}
+.status-awaiting-payment,.status-awaiting-driver-approval{background:#fff0f2;color:#a62237}
+.status-select{border-color:#d8e0eb;color:#29466e}
+footer{border-color:#e1e6ee;color:#77869b}
+.toast{background:#18345b}
+.success-icon{background:#eaf0f8;color:#c9253b}
+@media(max-width:560px){.topbar:before{height:4px}}
+
+/* Location picker maps */
+.map-picker{margin-top:18px;padding:14px;background:#f7f9fc;border:1px solid #e1e6ee;border-radius:9px}
+.map-picker-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;font-size:11px;color:#18345b}
+.map-picker-heading span{font-size:9px;color:#718096;font-variant-numeric:tabular-nums}
+.map-search{display:flex;gap:8px;margin-bottom:9px}
+.map-search .text-input{min-width:0;flex:1}
+.map-search button{white-space:nowrap}
+.location-map{height:260px;width:100%;border-radius:7px;border:1px solid #d8e0eb;z-index:1}
+.map-help,.map-error{font-size:9px;line-height:1.5;margin:8px 0 0;color:#68788e}
+.map-error{color:#b4233a}
+@media(max-width:560px){.location-map{height:230px}.map-picker{padding:10px}.map-picker-heading{align-items:flex-start;flex-direction:column;gap:4px}}
+
+/* Manual order approval */
+.approval-actions{display:flex;gap:7px;margin-top:5px}
+.approve-btn,.decline-btn{border:0;border-radius:6px;padding:9px 12px;font-size:10px;font-weight:700}
+.approve-btn{background:#18345b;color:#fff}
+.approve-btn:hover{background:#244b79}
+.decline-btn{background:#fff0f2;color:#a62237;border:1px solid #f1cbd2}
+.decline-btn:hover{background:#fbe1e6}
+.payment-next{max-width:190px;text-align:right;line-height:1.5;color:#a62237!important}
+.status-declined{background:#fff0f2;color:#a62237}
+@media(max-width:560px){.approval-actions{width:100%}.approval-actions button{flex:1}}
+
+/* Maps shown on each order in the driver dashboard */
+.order-location-wrap{margin-top:13px;max-width:560px;width:100%}
+.order-map-legend{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:7px;font-size:9px;color:#617087}
+.order-map-legend span{display:flex;align-items:center;gap:6px}
+.order-map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #aab4c2}
+.order-map-legend .shop-pin{background:#c9253b}
+.order-map-legend .home-pin{background:#18345b}
+.order-location-map{height:230px;width:100%;border:1px solid #d8e0eb;border-radius:8px;z-index:1;background:#eef2f6}
+.order-map-empty{margin-top:10px;padding:10px 12px;background:#f7f9fc;border:1px dashed #cbd5e1;border-radius:7px;color:#7a8798;font-size:10px}
+@media(max-width:560px){.order-location-map{height:210px}.order-location-wrap{max-width:100%}}
+
+/* Supabase-connected customer tracking and driver dashboard */
+.tracking-card{width:min(760px,94vw);background:#fff;padding:30px;border:1px solid #e1e6ee;border-radius:14px;box-shadow:0 10px 40px #18345b12;text-align:left}
+.tracking-card h1{font:600 32px 'Playfair Display';color:#18345b;margin:8px 0 14px}
+.tracking-card>p{font-size:12px;color:#66778f;line-height:1.6}
+.track-status{display:inline-block;background:#eaf0f8;color:#18345b;padding:8px 12px;border-radius:20px;font-size:11px;font-weight:700;margin:0 0 10px}
+.live-map{height:360px;margin:16px 0}
+.notice.success{background:#eaf6ee;color:#23613b;border:1px solid #cde8d5}
+.login-card{max-width:440px;margin:30px auto}
+.login-card h2{font:600 26px 'Playfair Display';color:#18345b;margin:0 0 6px}
+.login-card>p{font-size:11px;color:#718096;margin:0 0 18px}
+.login-card .primary-btn{margin-top:18px}
+.gps-live{font-size:10px;color:#23613b;font-weight:700}
+.order-main .shop-block{display:grid;gap:6px;margin-top:10px}
+.order-main .shop-block small{display:block;line-height:1.5}
+.order-main .summary-line{max-width:320px}
+.order-side .approve-btn,.order-side .decline-btn{cursor:pointer}
+.order-side button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:560px){.tracking-card{padding:20px}.tracking-card h1{font-size:27px}.live-map{height:290px}}
