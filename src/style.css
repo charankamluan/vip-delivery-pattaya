@@ -239,3 +239,8 @@ footer{border-color:#e1e6ee;color:#77869b}
 .order-side .approve-btn,.order-side .decline-btn{cursor:pointer}
 .order-side button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:560px){.tracking-card{padding:20px}.tracking-card h1{font-size:27px}.live-map{height:290px}}
+
+
+/* Improve readability of the homepage trust-strip labels */
+.trust-strip div{color:#18345b;font-size:13px;font-weight:600}
+@media(max-width:560px){.trust-strip div{font-size:10px;font-weight:600}}
