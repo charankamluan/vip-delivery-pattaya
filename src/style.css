@@ -244,3 +244,8 @@ footer{border-color:#e1e6ee;color:#77869b}
 /* Improve readability of the homepage trust-strip labels */
 .trust-strip div{color:#18345b;font-size:13px;font-weight:600}
 @media(max-width:560px){.trust-strip div{font-size:10px;font-weight:600}}
+
+
+/* Discreet driver access in the footer */
+.driver-login-link{border:0;background:transparent;color:#18345b;font:600 10px "DM Sans",sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 2px}
+.driver-login-link:hover{color:#c9253b}
