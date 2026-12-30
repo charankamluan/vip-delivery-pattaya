@@ -55,8 +55,8 @@ Deno.serve(async (req) => {
       const shops = Array.isArray(body.shops) ? body.shops : [];
       const zone = String(body.deliveryZone || "");
       const allowedZones = ["central", "north", "naklua", "south", "pratumnak", "jomtien", "east"];
-      if (!c.name?.trim() || !c.phone?.trim() || !c.email?.trim() || !c.address?.trim()) return json({ error: "Please complete your name, email, phone and delivery address." }, 400);
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email).trim())) return json({ error: "Please enter a valid email address." }, 400);
+      if (!c.name?.trim() || !c.phone?.trim() || !c.address?.trim()) return json({ error: "Please complete your name, phone and delivery address." }, 400);
+      if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email).trim())) return json({ error: "Please enter a valid email address." }, 400);
       if (!allowedZones.includes(zone)) return json({ error: "Invalid delivery area." }, 400);
       if (!Number.isFinite(Number(body.deliveryLatitude)) || !Number.isFinite(Number(body.deliveryLongitude))) return json({ error: "A delivery map pin is required." }, 400);
       if (!shops.length || shops.length > 10) return json({ error: "Add between 1 and 10 shops." }, 400);
@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
       const orderRef = "VIP-" + crypto.randomUUID().slice(0, 8).toUpperCase();
       const { data: order, error: orderError } = await admin.from("orders").insert({
         order_ref: orderRef, customer_name: String(c.name).trim().slice(0, 120),
-        customer_email: String(c.email).trim().toLowerCase().slice(0, 254),
+        customer_email: c.email ? String(c.email).trim().toLowerCase().slice(0, 254) : null,
         customer_phone: String(c.phone).trim().slice(0, 60), delivery_address: String(c.address).trim().slice(0, 1000),
         delivery_zone: zone, delivery_latitude: Number(body.deliveryLatitude), delivery_longitude: Number(body.deliveryLongitude),
         estimated_product_cost: productCost, shopping_fee: shoppingFee, delivery_fee: deliveryFee,
