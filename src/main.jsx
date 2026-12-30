@@ -95,6 +95,9 @@ function App(){
   const [submitted,setSubmitted]=useState(null);
   const [tracking,setTracking]=useState(null);
   const [trackingError,setTrackingError]=useState("");
+  const [myOrders,setMyOrders]=useState([]);
+  const [myOrdersBusy,setMyOrdersBusy]=useState(false);
+  const [myOrdersError,setMyOrdersError]=useState("");
   const [driverSession,setDriverSession]=useState(null);
   const [email,setEmail]=useState("charankamluan@gmail.com");
   const [password,setPassword]=useState("");
@@ -128,6 +131,23 @@ function App(){
     load();const timer=setInterval(load,5000);
     return()=>{alive=false;clearInterval(timer);};
   },[token]);
+  useEffect(()=>{
+    if(view!=="my-orders")return;
+    let alive=true;
+    const load=async()=>{
+      setMyOrdersBusy(true);setMyOrdersError("");
+      try{
+        const saved=JSON.parse(localStorage.getItem("vip-delivery-tracking-tokens")||"[]");
+        const tokens=[...new Set(saved.filter(t=>typeof t==="string"&&/^[a-f0-9]{64}$/i.test(t)))];
+        if(!tokens.length){if(alive)setMyOrders([]);return;}
+        const data=await deliveryApi({action:"my-orders",tokens});
+        if(alive)setMyOrders(data.orders||[]);
+      }catch(e){if(alive)setMyOrdersError(e.message);}
+      finally{if(alive)setMyOrdersBusy(false);}
+    };
+    load();const timer=setInterval(load,15000);
+    return()=>{alive=false;clearInterval(timer);};
+  },[view]);
   useEffect(()=>{
     if(!driverSession||view!=="admin")return;
     let alive=true;
@@ -193,6 +213,8 @@ function App(){
     setBusy(true);
     try{
       const result=await deliveryApi({action:"create-order",customer,deliveryZone:customer.zone,deliveryLatitude:customer.location.lat,deliveryLongitude:customer.location.lng,estimatedProductCost:Number(budget),shops:shops.filter(s=>s.items.some(x=>x.trim())).map(s=>({name:s.name,latitude:s.location.lat,longitude:s.location.lng,items:s.items.filter(x=>x.trim())})),parcelType:parcel,oversized,instructions});
+      const saved=JSON.parse(localStorage.getItem("vip-delivery-tracking-tokens")||"[]");
+      if(result.trackingToken&&!saved.includes(result.trackingToken)){saved.push(result.trackingToken);localStorage.setItem("vip-delivery-tracking-tokens",JSON.stringify(saved));}
       const url=new URL(`/?track=${result.trackingToken}`,window.location.origin).toString();
       setSubmitted({...result,trackingUrl:url});setView("confirmation");
     }catch(err){setNotice(err.message);}
@@ -203,7 +225,7 @@ function App(){
     {trackingError?<><h1>Tracking unavailable</h1><p>{trackingError}</p></>:!tracking?<><h1>Loading your delivery…</h1><p>Connecting to the driver's live location.</p></>:<><div className="eyebrow">PRIVATE DELIVERY TRACKING</div><h1>{tracking.order.order_ref}</h1><div className="track-status">{STATUSES[tracking.order.status]||tracking.order.status}</div><p>Destination: {tracking.order.delivery_address}</p><LiveMap order={tracking.order} driverLocation={tracking.driverLocation}/><div className="summary-line"><span>Driver location</span><b>{tracking.driverLocation?"Live GPS received":"Waiting for driver to start GPS"}</b></div><div className="summary-line"><span>Last update</span><b>{prettyDate(tracking.driverLocation?.recorded_at)}</b></div>{tracking.order.arrival_alert_sent_at&&<div className="notice success">The driver is within 1 km of your delivery location. Please get ready to receive your order.</div>}{tracking.order.status==="delivered"&&<div className="notice success">Your order has been delivered. Thank you for using VIP Pattaya Delivery!</div>}<small className="helper">This private link only shows the delivery status and driver location. Keep it to yourself.</small></>}</div></main></div>;
 
   return <div className="app-shell">
-    <header className="topbar"><button className="brand" onClick={()=>setView("order")}><span className="brand-mark">V</span><span><b>VIP DELIVERY</b><small>PATTAYA · THAILAND</small></span></button><nav><button className={view==="order"?"nav-active":""} onClick={()=>setView("order")}>Order delivery</button></nav><span className="availability"><i/> Private service</span></header>
+    <header className="topbar"><button className="brand" onClick={()=>setView("order")}><span className="brand-mark">V</span><span><b>VIP DELIVERY</b><small>PATTAYA · THAILAND</small></span></button><nav><button className={view==="order"?"nav-active":""} onClick={()=>setView("order")}>Order delivery</button><button className={view==="my-orders"?"nav-active":""} onClick={()=>setView("my-orders")}>My orders</button></nav><span className="availability"><i/> Private service</span></header>
 
     {view==="order"&&<main>
       <section className="hero"><div className="hero-copy"><div className="eyebrow">YOUR PERSONAL SHOPPING & DELIVERY SERVICE</div><h1>Anything you need.<br/><em>Delivered privately.</em></h1><p>Tell us what you need, choose where it goes, and let us handle the shopping and delivery across Pattaya.</p><div className="hero-actions"><a href="#order-form" className="primary-btn">Order now ↗</a><span className="hero-note">One driver · Personal service · Upfront pricing</span></div></div><div className="hero-art"><div className="sun-disc"/><div className="route-line"/><div className="delivery-card"><div className="mini-icon">✦</div><div><b>Personal delivery</b><small>Made simple in Pattaya</small></div><span className="live-dot"/></div><div className="hero-stamp">P<br/><small>TH</small></div><div className="hero-caption">LOCAL KNOWLEDGE. PERSONAL SERVICE.</div></div></section>
@@ -234,7 +256,9 @@ function App(){
       <aside className="summary-column"><div className="summary-card"><div className="summary-top"><span>YOUR ESTIMATE</span><span className="secure-mark">✦ PRIVATE SERVICE</span></div><h3>Order summary</h3><div className="summary-line"><span>Estimated product cost</span><b>{money(Number(budget)||0)}</b></div><div className="summary-line"><span>Shopping service</span><b>{money(shoppingFee)}</b></div><div className="summary-line"><span>Delivery fee</span><b>{money(deliveryFee)}</b></div><div className="summary-line muted"><span>Area</span><span>{zoneName}</span></div><div className="summary-total"><span>Estimated upfront total</span><strong>{money(estimatedTotal)}</strong></div><p className="summary-disclaimer">You pay only after driver approval. Actual product cost is reconciled after shopping; additional cost requires your approval.</p></div><div className="help-card"><span className="help-icon">?</span><div><b>Simple, upfront pricing</b><p>First shop ฿100, each extra shop ฿70. Delivery is fixed by area.</p></div></div></aside></section>
     </main>}
 
-    {view==="confirmation"&&submitted&&<main className="confirmation-page"><div className="confirmation-card"><div className="success-icon">✓</div><div className="eyebrow">ORDER SUBMITTED · AWAITING DRIVER APPROVAL</div><h1>Your request has been sent.</h1><p>The driver will review your request. Payment is only due after acceptance.</p><div className="order-id">ORDER REFERENCE<b>{submitted.order.order_ref}</b></div><div className="summary-line"><span>Estimated total</span><b>{money(submitted.order.estimated_total)}</b></div><div className="notice info">Save your private tracking link below. You can use it to follow the order and driver when delivery starts.</div><input readOnly className="text-input full" value={submitted.trackingUrl}/><button className="primary-btn wide" onClick={()=>{navigator.clipboard?.writeText(submitted.trackingUrl);setNotice("Tracking link copied.");}}>Copy private tracking link</button><button className="text-button" onClick={()=>{setView("order");setSubmitted(null);}}>Place another request</button></div></main>}
+    {view==="my-orders"&&<main className="confirmation-page"><div className="confirmation-card my-orders-card"><div className="eyebrow">YOUR PRIVATE ORDER HISTORY</div><h1>My orders</h1><p>Orders placed on this device are shown here automatically.</p>{myOrdersBusy&&<p>Loading your orders…</p>}{myOrdersError&&<div className="notice warning">{myOrdersError}</div>}{!myOrdersBusy&&!myOrdersError&&myOrders.length===0&&<p>No orders yet. Choose Order delivery to place one.</p>}{myOrders.map(order=><div className="my-order-item" key={order.order_ref}><div className="order-id">ORDER REFERENCE<b>{order.order_ref}</b></div><div className="summary-line"><span>Status</span><b>{STATUSES[order.status]||order.status}</b></div><div className="summary-line"><span>Payment</span><b>{order.payment_status||"—"}</b></div><div className="summary-line"><span>Estimated total</span><b>{money(order.estimated_total)}</b></div><a className="primary-btn wide" href={`/?track=${"${order.tracking_token}"}`}>Follow your driver</a>{order.status==="awaiting_payment"&&<div className="payment-qr"><h3>Payment QR · Demo only</h3><img alt="Demo payment QR code — not a real payment destination" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=VIP%20DELIVERY%20DEMO%20PAYMENT%20ONLY"/><p>This is a temporary demonstration QR. Do not send money using it. A real payment QR will be added later.</p></div>}</div>)}</div></main>}
+
+    {view==="confirmation"&&submitted&&<main className="confirmation-page"><div className="confirmation-card"><div className="success-icon">✓</div><div className="eyebrow">ORDER SUBMITTED · AWAITING DRIVER APPROVAL</div><h1>Your request has been sent.</h1><p>The driver will review your request. Payment is only due after acceptance.</p><div className="order-id">ORDER REFERENCE<b>{submitted.order.order_ref}</b></div><div className="summary-line"><span>Estimated total</span><b>{money(submitted.order.estimated_total)}</b></div><div className="notice info">Your order is saved on this device. Open My orders any time to check its status and payment instructions.</div>{submitted.order.status==="awaiting_payment"&&<div className="payment-qr"><h3>Payment QR · Demo only</h3><img alt="Demo payment QR code — not a real payment destination" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=VIP%20DELIVERY%20DEMO%20PAYMENT%20ONLY"/><p>This is a temporary demonstration QR. Do not send money using it. A real payment QR will be added later.</p></div>}<input readOnly className="text-input full" value={submitted.trackingUrl}/><button className="primary-btn wide" onClick={()=>{navigator.clipboard?.writeText(submitted.trackingUrl);setNotice("Tracking link copied.");}}>Copy private tracking link</button><button className="text-button" onClick={()=>{setView("order");setSubmitted(null);}}>Place another request</button></div></main>}
 
     {view==="admin"&&<main className="admin-page"><div className="admin-heading"><div><div className="eyebrow">PRIVATE DRIVER AREA</div><h1>Driver dashboard</h1><p>One driver · One active delivery at a time.</p></div>{driverSession&&<button className="secondary-btn" onClick={async()=>{stopGps();await supabase.auth.signOut();setDriverOrders([]);setDriverSession(null);}}>Sign out</button>}</div>
       {!supabaseConfigured&&<div className="notice warning">Supabase browser settings are not configured. Add the public project URL and publishable key to the site's .env file.</div>}
