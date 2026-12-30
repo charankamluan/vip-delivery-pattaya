@@ -249,3 +249,13 @@ footer{border-color:#e1e6ee;color:#77869b}
 /* Discreet driver access in the footer */
 .driver-login-link{border:0;background:transparent;color:#18345b;font:600 10px "DM Sans",sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px 2px}
 .driver-login-link:hover{color:#c9253b}
+
+
+/* Customer order history and temporary demo payment QR */
+.my-orders-card{max-width:760px}
+.my-order-item{border:1px solid #e1e6ee;border-radius:10px;padding:16px;margin:14px 0;text-align:left}
+.payment-qr{margin:18px 0;padding:18px;text-align:center;background:#f7f9fc;border:1px dashed #cbd7e7;border-radius:10px}
+.payment-qr h3{margin:0 0 10px;color:#18345b;font-size:16px}
+.payment-qr img{display:block;width:220px;height:220px;max-width:100%;margin:0 auto 10px;background:white;padding:8px;border-radius:8px}
+.payment-qr p{font-size:11px;line-height:1.6;color:#9b2638;margin:8px auto 0;max-width:440px}
+.topbar nav{display:flex;gap:6px;flex-wrap:wrap}
