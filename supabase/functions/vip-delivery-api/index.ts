@@ -11,6 +11,15 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
+async function sendCustomerEmail(to: string | null | undefined, subject: string, html: string) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  const from = Deno.env.get("RESEND_FROM_EMAIL");
+  if (!to || !key || !from) return;
+  try {
+    const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify({ from, to: [to], subject, html }) });
+    if (!response.ok) console.error("Customer email failed:", response.status, await response.text());
+  } catch (error) { console.error("Customer email error:", error); }
+}
 async function sha256(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -46,7 +55,8 @@ Deno.serve(async (req) => {
       const shops = Array.isArray(body.shops) ? body.shops : [];
       const zone = String(body.deliveryZone || "");
       const allowedZones = ["central", "north", "naklua", "south", "pratumnak", "jomtien", "east"];
-      if (!c.name?.trim() || !c.phone?.trim() || !c.address?.trim()) return json({ error: "Please complete your name, phone and delivery address." }, 400);
+      if (!c.name?.trim() || !c.phone?.trim() || !c.email?.trim() || !c.address?.trim()) return json({ error: "Please complete your name, email, phone and delivery address." }, 400);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(c.email).trim())) return json({ error: "Please enter a valid email address." }, 400);
       if (!allowedZones.includes(zone)) return json({ error: "Invalid delivery area." }, 400);
       if (!Number.isFinite(Number(body.deliveryLatitude)) || !Number.isFinite(Number(body.deliveryLongitude))) return json({ error: "A delivery map pin is required." }, 400);
       if (!shops.length || shops.length > 10) return json({ error: "Add between 1 and 10 shops." }, 400);
@@ -64,6 +74,7 @@ Deno.serve(async (req) => {
       const orderRef = "VIP-" + crypto.randomUUID().slice(0, 8).toUpperCase();
       const { data: order, error: orderError } = await admin.from("orders").insert({
         order_ref: orderRef, customer_name: String(c.name).trim().slice(0, 120),
+        customer_email: String(c.email).trim().toLowerCase().slice(0, 254),
         customer_phone: String(c.phone).trim().slice(0, 60), delivery_address: String(c.address).trim().slice(0, 1000),
         delivery_zone: zone, delivery_latitude: Number(body.deliveryLatitude), delivery_longitude: Number(body.deliveryLongitude),
         estimated_product_cost: productCost, shopping_fee: shoppingFee, delivery_fee: deliveryFee,
@@ -85,7 +96,11 @@ Deno.serve(async (req) => {
         await admin.from("orders").delete().eq("id", order.id);
         throw itemError;
       }
-      return json({ order, trackingToken: token });
+      const siteUrl = /^https:\/\//.test(String(body.siteUrl || "")) ? String(body.siteUrl).replace(/\/$/, "") : "https://www.pattayavipdelivery.online";
+      const trackingUrl = siteUrl + "/?track=" + token;
+      await sendCustomerEmail(String(c.email).trim(), "Order received: " + orderRef,
+        "<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20242b\"><h2>VIP Pattaya Delivery</h2><p>Hello " + String(c.name).replace(/[&<>]/g, "") + ",</p><p>We have received your order request.</p><h3>Order " + orderRef + "</h3><p>Status: Awaiting driver approval</p><p>Estimated total: ฿" + Number(order.estimated_total).toLocaleString("en-US") + "</p><p>We will email you when the driver updates your order.</p><p><a href=\"" + trackingUrl + "\">Follow your order</a></p><p>No payment has been taken. Please wait for driver approval before paying.</p></div>");
+      return json({ order, trackingToken: token, emailConfigured: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM_EMAIL")) });
     }
 
     if (action === "track") {
@@ -135,6 +150,9 @@ Deno.serve(async (req) => {
       } else {
         return json({ error: "Unknown driver operation." }, 400);
       }
+      const statusLabels: Record<string, string> = { accept: "Order accepted — awaiting payment", decline: "Order declined", "mark-paid": "Payment received", order_confirmed: "Order confirmed", shopping_in_progress: "Shopping in progress", shopping_completed: "Shopping completed", on_the_way_to_customer: "Driver on the way", delivered: "Delivered", cancelled: "Cancelled" };
+      const updateLabel = operation === "status" ? statusLabels[String(body.status)] : statusLabels[operation];
+      if (updateLabel && order.customer_email) await sendCustomerEmail(order.customer_email, "VIP Delivery update: " + order.order_ref, "<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20242b\"><h2>VIP Pattaya Delivery</h2><p>Hello " + String(order.customer_name).replace(/[&<>]/g, "") + ",</p><p>Your order " + order.order_ref + " has been updated.</p><h3>" + updateLabel + "</h3><p>Thank you for using VIP Pattaya Delivery.</p></div>");
       return json({ success: true });
     }
 
