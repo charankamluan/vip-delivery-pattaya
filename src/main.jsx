@@ -84,7 +84,7 @@ function LiveMap({ order, driverLocation }) {
 
 function App(){
   const [view,setView]=useState("order");
-  const [customer,setCustomer]=useState({name:"",phone:"",address:"",zone:"central",location:null});
+  const [customer,setCustomer]=useState({name:"",phone:"",email:"",address:"",zone:"central",location:null});
   const [budget,setBudget]=useState("500");
   const [shops,setShops]=useState([{name:"Shop 1",items:[""],location:null}]);
   const [parcel,setParcel]=useState("shopping");
@@ -206,13 +206,14 @@ function App(){
   };
   const submitOrder=async e=>{
     e.preventDefault();setNotice("");
-    if(!customer.name.trim()||!customer.phone.trim()||!customer.address.trim())return setNotice("Please complete your name, phone number and delivery address.");
+    if(!customer.name.trim()||!customer.phone.trim()||!customer.email.trim()||!customer.address.trim())return setNotice("Please complete your name, email, phone number and delivery address.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim()))return setNotice("Please enter a valid email address.");
     if(!productCount)return setNotice("Please add at least one product.");
     if(!customer.location)return setNotice("Please pin your delivery location.");
     if(shops.some(s=>!s.location||!s.items.some(x=>x.trim())||!s.name.trim()))return setNotice("Every shop needs a name, map pin and at least one product.");
     setBusy(true);
     try{
-      const result=await deliveryApi({action:"create-order",customer,deliveryZone:customer.zone,deliveryLatitude:customer.location.lat,deliveryLongitude:customer.location.lng,estimatedProductCost:Number(budget),shops:shops.filter(s=>s.items.some(x=>x.trim())).map(s=>({name:s.name,latitude:s.location.lat,longitude:s.location.lng,items:s.items.filter(x=>x.trim())})),parcelType:parcel,oversized,instructions});
+      const result=await deliveryApi({action:"create-order",customer,siteUrl:window.location.origin,deliveryZone:customer.zone,deliveryLatitude:customer.location.lat,deliveryLongitude:customer.location.lng,estimatedProductCost:Number(budget),shops:shops.filter(s=>s.items.some(x=>x.trim())).map(s=>({name:s.name,latitude:s.location.lat,longitude:s.location.lng,items:s.items.filter(x=>x.trim())})),parcelType:parcel,oversized,instructions});
       const saved=JSON.parse(localStorage.getItem("vip-delivery-tracking-tokens")||"[]");
       if(result.trackingToken&&!saved.includes(result.trackingToken)){saved.push(result.trackingToken);localStorage.setItem("vip-delivery-tracking-tokens",JSON.stringify(saved));}
       const tokenMap=JSON.parse(localStorage.getItem("vip-delivery-order-token-map")||"{}");
@@ -244,6 +245,7 @@ function App(){
         <div className="form-card"><div className="card-heading"><span className="number">02</span><div><h3>Delivery destination</h3><p>Enter your contact details and pin the exact delivery location.</p></div></div>
           <div className="field-label">Your name</div><input required className="text-input full" value={customer.name} onChange={e=>setCustomerField("name",e.target.value)} placeholder="Name for the delivery"/>
           <div className="two-fields"><div><div className="field-label">Phone / WhatsApp</div><input required className="text-input full" value={customer.phone} onChange={e=>setCustomerField("phone",e.target.value)} placeholder="Your phone number"/></div><div><div className="field-label">Delivery area</div><select className="text-input full" value={customer.zone} onChange={e=>setCustomerField("zone",e.target.value)}>{ZONES.map(([id,name])=><option value={id} key={id}>{name} ({id==="east"?"฿150":"฿100"})</option>)}</select></div></div>
+          <div className="field-label spaced">Email address</div><input required type="email" className="text-input full" autoComplete="email" value={customer.email} onChange={e=>setCustomerField("email",e.target.value)} placeholder="Where should we send your order updates?"/><p className="helper">We’ll email your order confirmation and important delivery updates.</p>
           <div className="field-label">Full delivery address</div><textarea required className="text-input textarea" value={customer.address} onChange={e=>setCustomerField("address",e.target.value)} placeholder="Condo / hotel / house, building, room number and directions"/>
           <PinMap label="Pin your delivery location" value={customer.location} onChange={v=>setCustomerField("location",v)}/>
           <div className="calculated-field">{money(deliveryFee)} fixed delivery fee<small>North, Central, South, Naklua, Pratumnak and Jomtien ฿100 · East Pattaya ฿150.</small></div>
