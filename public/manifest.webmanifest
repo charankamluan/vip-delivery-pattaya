@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "VIP Pattaya Delivery",
+  "short_name": "VIP Delivery",
+  "description": "Private shopping and delivery service in Pattaya, Thailand.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f7fb",
+  "theme_color": "#18345b",
+  "icons": [
+    {
+      "src": "./icons/vip-delivery.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
