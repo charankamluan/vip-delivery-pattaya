@@ -66,8 +66,8 @@ Deno.serve(async (req) => {
         items: Array.isArray(s.items) ? s.items.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 50) : [],
       }));
       if (cleanShops.some((s: any) => !s.name || !s.items.length || !Number.isFinite(s.latitude) || !Number.isFinite(s.longitude))) return json({ error: "Each shop needs a name, map pin and at least one product." }, 400);
-      const productCost = Number(body.estimatedProductCost);
-      if (!Number.isFinite(productCost) || productCost < 1 || productCost > 100000) return json({ error: "Enter a valid estimated product cost." }, 400);
+      // Product prices are confirmed separately; the order estimate covers service and delivery fees only.
+      const productCost = 0;
       const shoppingFee = 100 + (cleanShops.length - 1) * 70;
       const deliveryFee = zone === "east" ? 150 : 100;
       const token = randomToken();
@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
         customer_phone: String(c.phone).trim().slice(0, 60), delivery_address: String(c.address).trim().slice(0, 1000),
         delivery_zone: zone, delivery_latitude: Number(body.deliveryLatitude), delivery_longitude: Number(body.deliveryLongitude),
         estimated_product_cost: productCost, shopping_fee: shoppingFee, delivery_fee: deliveryFee,
-        estimated_total: productCost + shoppingFee + deliveryFee, parcel_type: ["shopping","small","medium","large"].includes(body.parcelType) ? body.parcelType : "shopping",
+        estimated_total: shoppingFee + deliveryFee, parcel_type: ["shopping","small","medium","large"].includes(body.parcelType) ? body.parcelType : "shopping",
         oversized: Boolean(body.oversized), instructions: String(body.instructions || "").slice(0, 2000),
         status: "awaiting_driver_approval", payment_status: "not_paid",
         tracking_token_hash: await sha256(token), tracking_expires_at: new Date(Date.now() + 7 * 86400000).toISOString(),
@@ -99,7 +99,7 @@ Deno.serve(async (req) => {
       const siteUrl = /^https:\/\//.test(String(body.siteUrl || "")) ? String(body.siteUrl).replace(/\/$/, "") : "https://www.pattayavipdelivery.online";
       const trackingUrl = siteUrl + "/?track=" + token;
       await sendCustomerEmail(String(c.email).trim(), "Order received: " + orderRef,
-        "<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20242b\"><h2>VIP Pattaya Delivery</h2><p>Hello " + String(c.name).replace(/[&<>]/g, "") + ",</p><p>We have received your order request.</p><h3>Order " + orderRef + "</h3><p>Status: Awaiting driver approval</p><p>Estimated total: ฿" + Number(order.estimated_total).toLocaleString("en-US") + "</p><p>We will email you when the driver updates your order.</p><p><a href=\"" + trackingUrl + "\">Follow your order</a></p><p>No payment has been taken. Please wait for driver approval before paying.</p></div>");
+        "<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#20242b\"><h2>VIP Pattaya Delivery</h2><p>Hello " + String(c.name).replace(/[&<>]/g, "") + ",</p><p>We have received your order request.</p><h3>Order " + orderRef + "</h3><p>Status: Awaiting driver approval</p><p>Service and delivery fees: ฿" + Number(order.estimated_total).toLocaleString("en-US") + "</p><p>We will email you when the driver updates your order.</p><p><a href=\"" + trackingUrl + "\">Follow your order</a></p><p>No payment has been taken. Please wait for driver approval before paying.</p></div>");
       return json({ order, trackingToken: token, emailConfigured: Boolean(Deno.env.get("RESEND_API_KEY") && Deno.env.get("RESEND_FROM_EMAIL")) });
     }
 
